@@ -34,8 +34,8 @@
 
     <!-- Loading skeleton -->
     <template v-if="loading && !dashboard">
-      <div class="kpi-grid">
-        <div v-for="n in 4" :key="n" class="kpi-cell">
+      <div class="kpi-grid is-six">
+        <div v-for="n in 6" :key="n" class="kpi-cell">
           <div class="skeleton-line" style="width: 55%;"></div>
           <div class="skeleton-line" style="width: 40%; height: 28px; margin-top: 6px;"></div>
           <div class="skeleton-line" style="width: 100%; height: 56px; margin-top: 8px;"></div>
@@ -46,7 +46,7 @@
 
     <template v-else-if="dashboard">
       <!-- Clerk KPI Strip with Interactive Recharts Trends -->
-      <section v-if="isClerk" class="kpi-grid" aria-label="Operations key metrics">
+      <section v-if="isClerk" class="kpi-grid is-six" aria-label="Operations key metrics">
         <div
           role="button"
           tabindex="0"
@@ -162,10 +162,78 @@
             {{ formatCurrency(dashboard.metrics.invoicedValue) }} invoiced · {{ dashboard.metrics.readyToInvoice }} to invoice
           </span>
         </div>
+
+        <div
+          role="button"
+          tabindex="0"
+          class="kpi-cell"
+          @click="goMaintenance('ACTIVE')"
+          @keydown.enter="goMaintenance('ACTIVE')"
+          @keydown.space.prevent="goMaintenance('ACTIVE')"
+        >
+          <div class="kpi-top">
+            <span class="kpi-label">Critical maintenance alerts</span>
+            <span class="kpi-delta" :class="maintenanceDeltaClass">
+              {{ maintenanceDeltaText }}
+            </span>
+          </div>
+          <span
+            class="kpi-value"
+            :class="{
+              'is-red': dashboard.metrics.outOfServiceCount > 0 || dashboard.metrics.criticalFlaggedChecks > 0,
+              'is-amber': !(dashboard.metrics.outOfServiceCount > 0 || dashboard.metrics.criticalFlaggedChecks > 0) && dashboard.metrics.maintenanceAlertsCount > 0
+            }"
+          >
+            {{ dashboard.metrics.maintenanceAlertsCount }}
+          </span>
+          <kpi-trend-chart
+            :data="trendSeries"
+            data-key="maintenanceAlerts"
+            variant="bar"
+            :color="maintenanceChartColor"
+            value-label="Open alerts"
+            unit="alert"
+          />
+          <span class="kpi-sub">{{ maintenanceSummaryText }}</span>
+        </div>
+
+        <div
+          role="button"
+          tabindex="0"
+          class="kpi-cell"
+          @click="goMaintenance(dashboard.metrics.dueTodayInspectionsCount > 0 ? 'ACTIVE' : '')"
+          @keydown.enter="goMaintenance(dashboard.metrics.dueTodayInspectionsCount > 0 ? 'ACTIVE' : '')"
+          @keydown.space.prevent="goMaintenance(dashboard.metrics.dueTodayInspectionsCount > 0 ? 'ACTIVE' : '')"
+        >
+          <div class="kpi-top">
+            <span class="kpi-label">Inspection deadlines</span>
+            <span class="kpi-delta" :class="deadlineStatusClass">
+              {{ deadlineStatusText }}
+            </span>
+          </div>
+          <span
+            class="kpi-value"
+            :class="{
+              'is-red': dashboard.metrics.dueTodayInspectionsCount > 0,
+              'is-amber': dashboard.metrics.dueTodayInspectionsCount === 0 && dashboard.metrics.upcomingInspectionsCount > 0
+            }"
+          >
+            {{ dashboard.metrics.upcomingInspectionsCount }}
+          </span>
+          <kpi-trend-chart
+            :data="deadlineSeries"
+            data-key="count"
+            variant="bar"
+            :color="deadlineChartColor"
+            value-label="Due checks"
+            unit="unit"
+          />
+          <span class="kpi-sub">{{ deadlineSummaryText }}</span>
+        </div>
       </section>
 
       <!-- Site Engineer KPI Strip with Interactive Recharts Trends -->
-      <section v-else class="kpi-grid" aria-label="Site engineer key metrics">
+      <section v-else class="kpi-grid is-six" aria-label="Site engineer key metrics">
         <div
           role="button"
           tabindex="0"
@@ -282,6 +350,74 @@
           <span class="kpi-sub">
             {{ dashboard.metrics.awaitingPayment }} open {{ plural(dashboard.metrics.awaitingPayment, 'invoice') }}
           </span>
+        </div>
+
+        <div
+          role="button"
+          tabindex="0"
+          class="kpi-cell"
+          @click="goMaintenance('ACTIVE')"
+          @keydown.enter="goMaintenance('ACTIVE')"
+          @keydown.space.prevent="goMaintenance('ACTIVE')"
+        >
+          <div class="kpi-top">
+            <span class="kpi-label">Critical maintenance alerts</span>
+            <span class="kpi-delta" :class="maintenanceDeltaClass">
+              {{ maintenanceDeltaText }}
+            </span>
+          </div>
+          <span
+            class="kpi-value"
+            :class="{
+              'is-red': dashboard.metrics.outOfServiceCount > 0 || dashboard.metrics.criticalFlaggedChecks > 0,
+              'is-amber': !(dashboard.metrics.outOfServiceCount > 0 || dashboard.metrics.criticalFlaggedChecks > 0) && dashboard.metrics.maintenanceAlertsCount > 0
+            }"
+          >
+            {{ dashboard.metrics.maintenanceAlertsCount }}
+          </span>
+          <kpi-trend-chart
+            :data="trendSeries"
+            data-key="maintenanceAlerts"
+            variant="bar"
+            :color="maintenanceChartColor"
+            value-label="Open alerts"
+            unit="alert"
+          />
+          <span class="kpi-sub">{{ maintenanceSummaryText }}</span>
+        </div>
+
+        <div
+          role="button"
+          tabindex="0"
+          class="kpi-cell"
+          @click="goMaintenance(dashboard.metrics.dueTodayInspectionsCount > 0 ? 'ACTIVE' : '')"
+          @keydown.enter="goMaintenance(dashboard.metrics.dueTodayInspectionsCount > 0 ? 'ACTIVE' : '')"
+          @keydown.space.prevent="goMaintenance(dashboard.metrics.dueTodayInspectionsCount > 0 ? 'ACTIVE' : '')"
+        >
+          <div class="kpi-top">
+            <span class="kpi-label">Inspection deadlines</span>
+            <span class="kpi-delta" :class="deadlineStatusClass">
+              {{ deadlineStatusText }}
+            </span>
+          </div>
+          <span
+            class="kpi-value"
+            :class="{
+              'is-red': dashboard.metrics.dueTodayInspectionsCount > 0,
+              'is-amber': dashboard.metrics.dueTodayInspectionsCount === 0 && dashboard.metrics.upcomingInspectionsCount > 0
+            }"
+          >
+            {{ dashboard.metrics.upcomingInspectionsCount }}
+          </span>
+          <kpi-trend-chart
+            :data="deadlineSeries"
+            data-key="count"
+            variant="bar"
+            :color="deadlineChartColor"
+            value-label="Due checks"
+            unit="unit"
+          />
+          <span class="kpi-sub">{{ deadlineSummaryText }}</span>
         </div>
       </section>
 
@@ -728,6 +864,69 @@ export default {
     trendDeltas() {
       return (this.dashboard && this.dashboard.trends && this.dashboard.trends.deltas) || {}
     },
+    deadlineSeries() {
+      return (this.dashboard && this.dashboard.inspectionDeadlines && this.dashboard.inspectionDeadlines.series) || []
+    },
+    maintenanceDeltaText() {
+      const m = (this.dashboard && this.dashboard.metrics) || {}
+      if ((m.criticalFlaggedChecks || 0) > 0) {
+        return `${m.criticalFlaggedChecks} flagged`
+      }
+      return this.formatDelta(this.trendDeltas.maintenanceAlerts, '')
+    },
+    maintenanceDeltaClass() {
+      const m = (this.dashboard && this.dashboard.metrics) || {}
+      if ((m.outOfServiceCount || 0) > 0 || (m.criticalFlaggedChecks || 0) > 0) return 'is-down'
+      if ((m.maintenanceAlertsCount || 0) > 0) return 'is-amber'
+      return 'is-up'
+    },
+    maintenanceChartColor() {
+      const m = (this.dashboard && this.dashboard.metrics) || {}
+      if ((m.outOfServiceCount || 0) > 0 || (m.criticalFlaggedChecks || 0) > 0) return '#b91c1c'
+      if ((m.maintenanceAlertsCount || 0) > 0) return '#d97706'
+      return '#15803d'
+    },
+    maintenanceSummaryText() {
+      const m = (this.dashboard && this.dashboard.metrics) || {}
+      if (!m.maintenanceAlertsCount) {
+        return `All ${m.totalUnits || 0} units serviceable`
+      }
+      const parts = []
+      if (m.outOfServiceCount) parts.push(`${m.outOfServiceCount} out of service`)
+      if (m.inMaintenanceCount) parts.push(`${m.inMaintenanceCount} in maintenance`)
+      if (m.needsInspectionCount) parts.push(`${m.needsInspectionCount} needs check`)
+      if (parts.length === 0) {
+        parts.push(`${m.maintenanceAlertsCount} open ${this.plural(m.maintenanceAlertsCount, 'hold')}`)
+      }
+      return parts.join(' · ')
+    },
+    deadlineStatusText() {
+      const d = (this.dashboard && this.dashboard.inspectionDeadlines) || {}
+      if ((d.dueTodayCount || 0) > 0) return `${d.dueTodayCount} due today`
+      if (d.nextDeadline) return `next in ${d.nextDeadline.daysUntil}d`
+      return 'next 7d clear'
+    },
+    deadlineStatusClass() {
+      const d = (this.dashboard && this.dashboard.inspectionDeadlines) || {}
+      if ((d.dueTodayCount || 0) > 0) return 'is-down'
+      if (d.nextDeadline && d.nextDeadline.daysUntil <= 2) return 'is-amber'
+      if ((d.totalCount || 0) > 0) return 'is-flat'
+      return 'is-up'
+    },
+    deadlineChartColor() {
+      const d = (this.dashboard && this.dashboard.inspectionDeadlines) || {}
+      if ((d.dueTodayCount || 0) > 0) return '#b91c1c'
+      if ((d.totalCount || 0) > 0) return '#d97706'
+      return '#15803d'
+    },
+    deadlineSummaryText() {
+      const d = (this.dashboard && this.dashboard.inspectionDeadlines) || {}
+      const next = d.nextDeadline
+      if (!next) return 'No checks due in next 7 days'
+      const when = next.daysUntil === 0 ? 'today' : `in ${next.daysUntil}d`
+      const extra = d.totalCount > 1 ? ` · +${d.totalCount - 1} in 7d` : ' · 7d window'
+      return `Next: ${next.serialNumber} ${when} (${next.label})${extra}`
+    },
     utilizationDomain() {
       const peak = this.trendSeries.reduce((max, p) => Math.max(max, p.utilizationRate || 0), 0)
       return [0, Math.min(100, Math.max(40, peak + 10))]
@@ -844,6 +1043,10 @@ export default {
     },
     goSchedule() {
       this.$router.push({ path: '/schedule' })
+    },
+    goMaintenance(status) {
+      const query = status ? { status } : undefined
+      this.$router.push({ path: '/maintenance', query })
     },
     openMaintenanceUnit(alert) {
       this.maintenanceUnit = {

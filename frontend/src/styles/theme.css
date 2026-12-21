@@ -464,6 +464,34 @@ textarea {
   overflow: visible;
 }
 
+.kpi-grid.is-six {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpi-grid.is-six .kpi-cell:first-child {
+  border-bottom-left-radius: 0;
+}
+
+.kpi-grid.is-six .kpi-cell:last-child {
+  border-top-right-radius: 0;
+}
+
+.kpi-grid.is-six .kpi-cell:nth-child(3n) {
+  border-right: 0;
+}
+
+.kpi-grid.is-six .kpi-cell:nth-child(3) {
+  border-top-right-radius: var(--radius-md);
+}
+
+.kpi-grid.is-six .kpi-cell:nth-child(4) {
+  border-bottom-left-radius: var(--radius-md);
+}
+
+.kpi-grid.is-six .kpi-cell:nth-child(-n + 3) {
+  border-bottom: 1px solid var(--border);
+}
+
 .kpi-cell {
   position: relative;
   padding: 18px 20px;
@@ -553,6 +581,10 @@ textarea {
   color: var(--amber-hover);
 }
 
+.kpi-value.is-red {
+  color: var(--red);
+}
+
 .kpi-chart-host {
   width: 100%;
   height: 56px;
@@ -611,6 +643,15 @@ textarea {
   font-weight: 600;
   color: var(--ink-primary);
   font-variant-numeric: tabular-nums;
+}
+
+.recharts-kpi-tooltip-detail {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-secondary);
+  border-top: 1px solid var(--border);
+  padding-top: 3px;
+  margin-top: 1px;
 }
 
 /* ---------- Trend Time-Range Segmented Control ---------- */
@@ -2868,7 +2909,8 @@ textarea {
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1080px) {
-  .kpi-grid {
+  .kpi-grid,
+  .kpi-grid.is-six {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .kpi-cell:first-child {
@@ -2886,6 +2928,28 @@ textarea {
   }
   .kpi-cell:nth-child(1),
   .kpi-cell:nth-child(2) {
+    border-bottom: 1px solid var(--border);
+  }
+  .kpi-grid.is-six .kpi-cell {
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .kpi-grid.is-six .kpi-cell:nth-child(1) {
+    border-top-left-radius: var(--radius-md);
+  }
+  .kpi-grid.is-six .kpi-cell:nth-child(2n) {
+    border-right: 0;
+  }
+  .kpi-grid.is-six .kpi-cell:nth-child(2) {
+    border-top-right-radius: var(--radius-md);
+  }
+  .kpi-grid.is-six .kpi-cell:nth-child(5) {
+    border-bottom-left-radius: var(--radius-md);
+  }
+  .kpi-grid.is-six .kpi-cell:nth-child(6) {
+    border-bottom-right-radius: var(--radius-md);
+  }
+  .kpi-grid.is-six .kpi-cell:nth-child(-n + 4) {
     border-bottom: 1px solid var(--border);
   }
   .dashboard-split,

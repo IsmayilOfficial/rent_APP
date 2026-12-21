@@ -1109,7 +1109,55 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     });
   }
 
-  // --- Historical Trend Series (derived from persisted orders, invoices, and remittances) ---
+  // --- Maintenance Alerts & Upcoming Inspection Deadlines ---
+  const conditionRank = { OUT_OF_SERVICE: 1, IN_MAINTENANCE: 2, NEEDS_INSPECTION: 3, SERVICEABLE: 4 };
+  const openMaintenanceLogs = (db.maintenanceLogs || [])
+    .filter((l) => l.status !== 'COMPLETED')
+    .map((l) => {
+      const unit = db.plantItems.find((i) => i.id === l.plantItemId);
+      const entry = unit ? db.plantEntries.find((e) => e.id === unit.plantInfoId) : null;
+      return {
+        id: l.id,
+        unitId: l.plantItemId,
+        serialNumber: unit ? unit.serialNumber : 'Unit',
+        plantName: entry ? entry.name : 'Equipment',
+        location: unit ? unit.location : 'IN_STORE',
+        equipmentCondition: unit ? unit.equipmentCondition : l.conditionAfter,
+        type: l.type,
+        title: l.title,
+        status: l.status,
+        conditionAfter: l.conditionAfter,
+        performedAt: l.performedAt,
+        blockStartDate: l.blockStartDate || '',
+        blockEndDate: l.blockEndDate || '',
+        technician: clerk ? (l.technician || '') : '',
+        flaggedCount: Array.isArray(l.checklist) ? l.checklist.filter((c) => c.result === 'FLAG').length : 0,
+      };
+    })
+    .sort((a, b) => (conditionRank[a.equipmentCondition] || 9) - (conditionRank[b.equipmentCondition] || 9));
+
+  const inMaintenanceCount = db.plantItems.filter((i) => i.equipmentCondition === 'IN_MAINTENANCE').length;
+  const needsInspectionCount = db.plantItems.filter((i) => i.equipmentCondition === 'NEEDS_INSPECTION').length;
+  const outOfServiceCount = db.plantItems.filter((i) => i.equipmentCondition === 'OUT_OF_SERVICE').length;
+  const loggedUnitIds = new Set(openMaintenanceLogs.map((l) => l.unitId));
+  const unloggedAttentionCount = db.plantItems.filter(
+    (i) => i.equipmentCondition !== 'SERVICEABLE' && !loggedUnitIds.has(i.id)
+  ).length;
+  const criticalAlertsCount = openMaintenanceLogs.length + unloggedAttentionCount;
+  const criticalFlaggedChecks = openMaintenanceLogs.reduce((sum, l) => sum + (l.flaggedCount || 0), 0);
+
+  const maintenanceAlerts = {
+    openCount: openMaintenanceLogs.length,
+    criticalCount: criticalAlertsCount,
+    flaggedChecksCount: criticalFlaggedChecks,
+    inMaintenanceCount,
+    needsInspectionCount,
+    outOfServiceCount,
+    scheduledBlockoutsCount: openMaintenanceLogs.filter((l) => l.blockStartDate && l.blockEndDate).length,
+    items: openMaintenanceLogs,
+  };
+
+  // --- Historical Trend Series (derived from persisted orders, invoices, remittances, and maintenance logs) ---
   const requestedDays = parseInt(req.query.days, 10);
   const trendDays = [7, 14, 30].includes(requestedDays) ? requestedDays : 14;
   const labelFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -1118,6 +1166,114 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     const dt = new Date(`${isoDate}T00:00:00Z`);
     dt.setUTCDate(dt.getUTCDate() + delta);
     return dt.toISOString().slice(0, 10);
+  };
+
+  const diffIsoDays = (fromIso, toIso) => {
+    const a = new Date(`${fromIso}T00:00:00Z`).getTime();
+    const b = new Date(`${toIso}T00:00:00Z`).getTime();
+    return Math.round((b - a) / (1000 * 60 * 60 * 24));
+  };
+
+  // Upcoming 7-day inspection deadlines derived from holds, scheduled service windows, and rental handoffs
+  const deadlineWindowDays = 7;
+  const deadlineCutoffIso = addDaysIso(todayIso, deadlineWindowDays);
+  const recentCheckCutoffIso = addDaysIso(todayIso, -7);
+  const deadlineMap = new Map();
+
+  const registerDeadline = (unit, dueDate, kind, label) => {
+    if (!unit || !dueDate || dueDate > deadlineCutoffIso) return;
+    const clampedDue = dueDate < todayIso ? todayIso : dueDate;
+    const key = `${unit.id}:${kind}:${clampedDue}`;
+    if (deadlineMap.has(key)) return;
+    const entry = db.plantEntries.find((e) => e.id === unit.plantInfoId);
+    deadlineMap.set(key, {
+      unitId: unit.id,
+      serialNumber: unit.serialNumber,
+      plantName: entry ? entry.name : 'Equipment',
+      equipmentCondition: unit.equipmentCondition,
+      dueDate: clampedDue,
+      daysUntil: Math.max(0, diffIsoDays(todayIso, clampedDue)),
+      kind,
+      label,
+    });
+  };
+
+  db.plantItems.forEach((unit) => {
+    const logs = getMaintenanceLogsForItem(unit.id);
+    const hasOpenHold = logs.some(
+      (l) => l.status !== 'COMPLETED' && (l.type === 'INSPECTION' || l.type === 'DAMAGE_REPORT' || l.conditionAfter === 'NEEDS_INSPECTION')
+    );
+    if (unit.equipmentCondition === 'NEEDS_INSPECTION' || unit.equipmentCondition === 'OUT_OF_SERVICE' || hasOpenHold) {
+      registerDeadline(
+        unit,
+        todayIso,
+        'HOLD',
+        unit.equipmentCondition === 'OUT_OF_SERVICE' ? 'Out-of-service review' : 'Post-hire hold check'
+      );
+    }
+    logs.forEach((l) => {
+      if (l.status !== 'COMPLETED' && l.blockEndDate && l.blockEndDate >= todayIso && l.blockEndDate <= deadlineCutoffIso) {
+        registerDeadline(unit, l.blockEndDate, 'SERVICE_SIGNOFF', 'Service bay sign-off');
+      }
+    });
+  });
+
+  db.purchaseOrders.forEach((po) => {
+    const start = po.rentalPeriod && po.rentalPeriod.startDate;
+    const end = po.rentalPeriod && po.rentalPeriod.endDate;
+    const unitIds = (po.reservationIds || [])
+      .map((rid) => db.reservations.find((r) => r.id === rid))
+      .filter(Boolean)
+      .map((r) => r.plantItemId);
+
+    if ((po.status === 'PENDING' || po.status === 'OPEN') && start && start > todayIso && start <= deadlineCutoffIso) {
+      unitIds.forEach((uid) => {
+        const unit = db.plantItems.find((i) => i.id === uid);
+        if (!unit) return;
+        const recentPass = getMaintenanceLogsForItem(uid).some(
+          (l) => l.status === 'COMPLETED' && l.conditionAfter === 'SERVICEABLE' && (l.performedAt || '') >= recentCheckCutoffIso
+        );
+        if (!recentPass) {
+          registerDeadline(unit, start, 'PRE_DISPATCH', 'Pre-dispatch safety check');
+        }
+      });
+    }
+
+    if ((po.status === 'OPEN' || po.status === 'PENDING_EXTENSION' || po.status === 'REJECT_EXTENSION') && end && end >= todayIso && end <= deadlineCutoffIso) {
+      unitIds.forEach((uid) => {
+        const unit = db.plantItems.find((i) => i.id === uid);
+        if (unit && unit.location === 'DISPATCHED') {
+          registerDeadline(unit, end, 'POST_HIRE', 'Post-hire return inspection');
+        }
+      });
+    }
+  });
+
+  const upcomingDeadlineItems = Array.from(deadlineMap.values()).sort((a, b) => {
+    if (a.daysUntil !== b.daysUntil) return a.daysUntil - b.daysUntil;
+    return String(a.serialNumber).localeCompare(String(b.serialNumber));
+  });
+
+  const deadlineSeries = [];
+  for (let d = 0; d <= deadlineWindowDays; d += 1) {
+    const dayIso = addDaysIso(todayIso, d);
+    const matching = upcomingDeadlineItems.filter((item) => item.dueDate === dayIso);
+    deadlineSeries.push({
+      date: dayIso,
+      label: d === 0 ? 'Today' : labelFormatter.format(new Date(`${dayIso}T00:00:00Z`)),
+      count: matching.length,
+      detail: matching.map((m) => m.serialNumber).join(', '),
+    });
+  }
+
+  const inspectionDeadlines = {
+    windowDays: deadlineWindowDays,
+    totalCount: upcomingDeadlineItems.length,
+    dueTodayCount: upcomingDeadlineItems.filter((d) => d.daysUntil === 0).length,
+    dueSoonCount: upcomingDeadlineItems.filter((d) => d.daysUntil <= 2).length,
+    nextDeadline: upcomingDeadlineItems[0] || null,
+    items: upcomingDeadlineItems,
+    series: deadlineSeries,
   };
 
   const trendSeries = [];
@@ -1197,6 +1353,17 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
           })
           .reduce((sum, inv) => sum + (inv.total || 0), 0);
 
+    // Active / unresolved maintenance alerts on this day
+    const maintenanceAlertsOnDay = isToday
+      ? criticalAlertsCount
+      : (db.maintenanceLogs || []).filter((l) => {
+          const openedAt = l.createdAt || l.performedAt || '';
+          if (!openedAt || openedAt > dayIso) return false;
+          if (l.status === 'COMPLETED' && l.resolvedAt && l.resolvedAt <= dayIso) return false;
+          if (l.status === 'COMPLETED' && !l.resolvedAt && (l.performedAt || '') <= dayIso) return false;
+          return true;
+        }).length;
+
     trendSeries.push({
       date: dayIso,
       label,
@@ -1206,6 +1373,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
       pendingApprovals: pendingOnDay,
       collectedRevenue: collectedOnDay,
       awaitingPayment: awaitingOnDay,
+      maintenanceAlerts: maintenanceAlertsOnDay,
     });
   }
 
@@ -1217,47 +1385,13 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     pendingApprovals: (lastPoint.pendingApprovals || 0) - (firstPoint.pendingApprovals || 0),
     collectedRevenue: (lastPoint.collectedRevenue || 0) - (firstPoint.collectedRevenue || 0),
     awaitingPayment: (lastPoint.awaitingPayment || 0) - (firstPoint.awaitingPayment || 0),
+    maintenanceAlerts: (lastPoint.maintenanceAlerts || 0) - (firstPoint.maintenanceAlerts || 0),
   };
 
   const recentOrders = [...visibleOrders]
     .sort((a, b) => b.id - a.id)
     .slice(0, 6)
     .map((po) => toOrderDTO(po, req.user, false));
-
-  const conditionRank = { OUT_OF_SERVICE: 1, IN_MAINTENANCE: 2, NEEDS_INSPECTION: 3, SERVICEABLE: 4 };
-  const openMaintenanceLogs = (db.maintenanceLogs || [])
-    .filter((l) => l.status !== 'COMPLETED')
-    .map((l) => {
-      const unit = db.plantItems.find((i) => i.id === l.plantItemId);
-      const entry = unit ? db.plantEntries.find((e) => e.id === unit.plantInfoId) : null;
-      return {
-        id: l.id,
-        unitId: l.plantItemId,
-        serialNumber: unit ? unit.serialNumber : 'Unit',
-        plantName: entry ? entry.name : 'Equipment',
-        location: unit ? unit.location : 'IN_STORE',
-        equipmentCondition: unit ? unit.equipmentCondition : l.conditionAfter,
-        type: l.type,
-        title: l.title,
-        status: l.status,
-        conditionAfter: l.conditionAfter,
-        performedAt: l.performedAt,
-        blockStartDate: l.blockStartDate || '',
-        blockEndDate: l.blockEndDate || '',
-        technician: clerk ? (l.technician || '') : '',
-        flaggedCount: Array.isArray(l.checklist) ? l.checklist.filter((c) => c.result === 'FLAG').length : 0,
-      };
-    })
-    .sort((a, b) => (conditionRank[a.equipmentCondition] || 9) - (conditionRank[b.equipmentCondition] || 9));
-
-  const maintenanceAlerts = {
-    openCount: openMaintenanceLogs.length,
-    inMaintenanceCount: db.plantItems.filter((i) => i.equipmentCondition === 'IN_MAINTENANCE').length,
-    needsInspectionCount: db.plantItems.filter((i) => i.equipmentCondition === 'NEEDS_INSPECTION').length,
-    outOfServiceCount: db.plantItems.filter((i) => i.equipmentCondition === 'OUT_OF_SERVICE').length,
-    scheduledBlockoutsCount: openMaintenanceLogs.filter((l) => l.blockStartDate && l.blockEndDate).length,
-    items: openMaintenanceLogs,
-  };
 
   res.json({
     role: clerk ? 'CLERK' : 'SITE_ENGINEER',
@@ -1281,7 +1415,13 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
           collectedValue,
           totalPipelineValue,
           totalOrdersCount,
-          maintenanceAlertsCount: openMaintenanceLogs.length,
+          maintenanceAlertsCount: criticalAlertsCount,
+          criticalFlaggedChecks,
+          inMaintenanceCount,
+          needsInspectionCount,
+          outOfServiceCount,
+          upcomingInspectionsCount: inspectionDeadlines.totalCount,
+          dueTodayInspectionsCount: inspectionDeadlines.dueTodayCount,
         }
       : {
           pendingRequests: pendingApprovals.length,
@@ -1299,7 +1439,13 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
           availabilityRate,
           totalUnits,
           totalOrdersCount,
-          maintenanceAlertsCount: openMaintenanceLogs.length,
+          maintenanceAlertsCount: criticalAlertsCount,
+          criticalFlaggedChecks,
+          inMaintenanceCount,
+          needsInspectionCount,
+          outOfServiceCount,
+          upcomingInspectionsCount: inspectionDeadlines.totalCount,
+          dueTodayInspectionsCount: inspectionDeadlines.dueTodayCount,
         },
     trends: {
       days: trendDays,
@@ -1308,6 +1454,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     },
     actionQueue,
     maintenanceAlerts,
+    inspectionDeadlines,
     fleetBreakdown,
     categoryUtilization,
     statusDistribution,

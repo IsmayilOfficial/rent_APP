@@ -54,7 +54,10 @@ function CustomTooltip({ active, payload, valueLabel, format, unit, accent }) {
       }),
       React.createElement('span', { className: 'recharts-kpi-tooltip-name' }, valueLabel),
       React.createElement('span', { className: 'recharts-kpi-tooltip-val' }, formatted)
-    )
+    ),
+    row.detail
+      ? React.createElement('div', { className: 'recharts-kpi-tooltip-detail' }, row.detail)
+      : null
   )
 }
 

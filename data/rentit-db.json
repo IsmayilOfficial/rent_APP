@@ -430,6 +430,18 @@
       "username": "site-engineer",
       "createdAt": 1797869938609,
       "expiresAt": 1798474738609
+    },
+    {
+      "tokenHash": "287d8f803f1353649d422a4149dd6cbcac1a87229dc99b3a5a8c8fe0f3e55b74",
+      "username": "clerk1",
+      "createdAt": 1797870100257,
+      "expiresAt": 1798474900257
+    },
+    {
+      "tokenHash": "1545012b2652025c8a05f26881dcc63502d5e8a98e1366184d9d2d485bc4028c",
+      "username": "site-engineer",
+      "createdAt": 1797870283491,
+      "expiresAt": 1798475083491
     }
   ],
   "maintenanceLogs": [
