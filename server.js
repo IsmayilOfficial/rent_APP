@@ -1518,6 +1518,63 @@ app.get('/api/schedule', requireAuth, (req, res) => {
 
 // --- Fleet Maintenance & Inspection Logs API ---
 
+app.get('/api/fleet/maintenance', requireAuth, (req, res) => {
+  const clerk = isClerk(req.user);
+  const units = db.plantItems.map((item) => toItemDTO(item, req.user));
+  const unitMap = new Map(units.map((u) => [u.id, u]));
+
+  const rawLogs = [...(db.maintenanceLogs || [])].sort(
+    (a, b) => (b.performedAt || '').localeCompare(a.performedAt || '') || b.id - a.id
+  );
+
+  const logs = rawLogs.map((raw) => {
+    const u = unitMap.get(raw.plantItemId);
+    const base = sanitizeMaintenanceLog(raw, clerk);
+    const flaggedCount = Array.isArray(base.checklist)
+      ? base.checklist.filter((c) => c.result === 'FLAG').length
+      : 0;
+    return {
+      ...base,
+      flaggedCount,
+      unitSerial: u ? u.serialNumber : `#${raw.plantItemId}`,
+      unitModel: u && u.plantInfo ? u.plantInfo.name : 'Equipment',
+      unitDescription: u && u.plantInfo ? u.plantInfo.description : '',
+      unitCondition: u ? u.equipmentCondition : 'SERVICEABLE',
+      unitLocation: u ? u.location : 'IN_STORE',
+    };
+  });
+
+  const openCount = logs.filter((l) => l.status === 'OPEN').length;
+  const scheduledCount = logs.filter((l) => l.status === 'SCHEDULED').length;
+  const completedCount = logs.filter((l) => l.status === 'COMPLETED').length;
+  const flaggedChecksCount = logs
+    .filter((l) => l.status !== 'COMPLETED')
+    .reduce((sum, l) => sum + l.flaggedCount, 0);
+  const totalCost = clerk
+    ? Math.round(logs.reduce((sum, l) => sum + (Number(l.cost) || 0), 0) * 100) / 100
+    : null;
+
+  res.json({
+    units,
+    logs,
+    summary: {
+      totalUnits: units.length,
+      serviceableUnits: units.filter((u) => u.equipmentCondition === 'SERVICEABLE').length,
+      attentionUnits: units.filter((u) => u.equipmentCondition !== 'SERVICEABLE').length,
+      inMaintenanceUnits: units.filter((u) => u.equipmentCondition === 'IN_MAINTENANCE').length,
+      needsInspectionUnits: units.filter((u) => u.equipmentCondition === 'NEEDS_INSPECTION').length,
+      outOfServiceUnits: units.filter((u) => u.equipmentCondition === 'OUT_OF_SERVICE').length,
+      totalLogs: logs.length,
+      openCount,
+      scheduledCount,
+      activeHoldsCount: openCount + scheduledCount,
+      completedCount,
+      flaggedChecksCount,
+      totalCost,
+    },
+  });
+});
+
 app.get('/api/fleet/units/:id/maintenance', requireAuth, (req, res) => {
   const item = db.plantItems.find((i) => i.id === Number(req.params.id));
   if (!item) return res.status(404).json({ error: 'Unit not found' });
@@ -1643,6 +1700,9 @@ app.patch('/api/fleet/maintenance/:logId', requireAuth, requireClerk, (req, res)
   }
   if (VALID_CONDITIONS.has(body.conditionAfter)) {
     log.conditionAfter = body.conditionAfter;
+  }
+  if (isValidIsoDate(body.performedAt)) {
+    log.performedAt = body.performedAt;
   }
   if (VALID_MAINTENANCE_STATUSES.has(body.status)) {
     log.status = body.status;

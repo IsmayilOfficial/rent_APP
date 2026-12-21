@@ -2624,6 +2624,49 @@ textarea {
   gap: 8px;
 }
 
+.maint-workspace-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.maint-toolbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.maint-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.maint-search-input {
+  flex: 1 1 200px;
+  min-width: 190px;
+  max-width: 260px;
+}
+
+.maint-toolbar-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.maint-filter-select {
+  width: auto;
+  min-width: 160px;
+  max-width: 240px;
+  height: 34px;
+  padding: 0 28px 0 10px;
+  font-size: 13px;
+}
+
 /* ---------- Printable Summary Report Sheet ---------- */
 .print-modal-backdrop {
   position: fixed;
@@ -2846,7 +2889,8 @@ textarea {
     border-bottom: 1px solid var(--border);
   }
   .dashboard-split,
-  .dashboard-mid-grid {
+  .dashboard-mid-grid,
+  .maint-workspace-split {
     grid-template-columns: 1fr;
   }
 }

@@ -5,6 +5,7 @@ import NewOrderView from './views/NewOrderView.vue'
 import About from './views/About.vue'
 import ScheduleView from './views/ScheduleView.vue'
 import PlantListing from './views/PlantListing.vue'
+import MaintenanceView from './views/MaintenanceView.vue'
 import Login from './components/auth/Login.vue'
 import auth from './components/auth/auth.js'
 
@@ -53,6 +54,13 @@ export default new Router({
       name: 'fleet',
       component: PlantListing,
       meta: { title: 'Equipment Fleet' },
+      beforeEnter: requireAuth
+    },
+    {
+      path: '/maintenance',
+      name: 'maintenance',
+      component: MaintenanceView,
+      meta: { title: 'Maintenance & Inspections' },
       beforeEnter: requireAuth
     },
     {

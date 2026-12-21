@@ -6,7 +6,7 @@
     "invoice": 3,
     "remittance": 3,
     "extension": 2,
-    "maintenance": 7
+    "maintenance": 8
   },
   "users": [
     {
@@ -412,6 +412,24 @@
       "username": "site-engineer",
       "createdAt": 1797869422896,
       "expiresAt": 1798474222896
+    },
+    {
+      "tokenHash": "8867f9690bff5e96d8f5dec039cc6ad9620a7630bf8f5e1d52db0639c9e5153b",
+      "username": "clerk1",
+      "createdAt": 1797869782217,
+      "expiresAt": 1798474582217
+    },
+    {
+      "tokenHash": "45ac0b30c8329c8f60e0672def3495b992c70ab1c7a4c330b6ac602df02c0dd5",
+      "username": "site-engineer",
+      "createdAt": 1797869782305,
+      "expiresAt": 1798474582305
+    },
+    {
+      "tokenHash": "000b07ecf8a95275d3c819f11519689d76bcf4e26b21567cf829efeb3ca0ad6d",
+      "username": "site-engineer",
+      "createdAt": 1797869938609,
+      "expiresAt": 1798474738609
     }
   ],
   "maintenanceLogs": [

@@ -85,6 +85,20 @@
             <span class="surface-meta">Updates unit condition &amp; schedule availability</span>
           </div>
 
+          <div v-if="units && units.length > 0 && !editingId" class="field">
+            <label class="field-label" for="maint-unit-select">Equipment unit</label>
+            <select
+              id="maint-unit-select"
+              v-model.number="targetUnitId"
+              class="select"
+              @change="handleTargetUnitChange"
+            >
+              <option v-for="u in units" :key="u.id" :value="u.id">
+                {{ u.serialNumber }} — {{ u.plantInfo ? u.plantInfo.name : 'Equipment' }} ({{ statusLabel(u.equipmentCondition) }})
+              </option>
+            </select>
+          </div>
+
           <div class="form-grid-2">
             <div class="field">
               <label class="field-label" for="maint-type">Record type</label>
@@ -512,9 +526,17 @@ export default {
       type: Object,
       required: true
     },
+    units: {
+      type: Array,
+      default: () => []
+    },
     initialLogForm: {
       type: Boolean,
       default: false
+    },
+    initialEditLogId: {
+      type: Number,
+      default: null
     }
   },
   data() {
@@ -524,6 +546,7 @@ export default {
       busyLogId: null,
       confirmDeleteId: null,
       error: '',
+      targetUnitId: this.unit ? this.unit.id : null,
       unitDetail: null,
       logs: [],
       summary: {
@@ -555,8 +578,14 @@ export default {
     isClerk() {
       return auth.isClerk()
     },
+    selectedListUnit() {
+      if (Array.isArray(this.units) && this.units.length && this.targetUnitId) {
+        return this.units.find((u) => u.id === this.targetUnitId) || null
+      }
+      return null
+    },
     displayUnit() {
-      return this.unitDetail || this.unit
+      return this.unitDetail || this.selectedListUnit || this.unit
     },
     unitSerial() {
       return this.displayUnit.serialNumber || 'Unit'
@@ -573,6 +602,13 @@ export default {
   },
   mounted() {
     this.loadHistory().then(() => {
+      if (this.initialEditLogId && this.isClerk) {
+        const match = this.logs.find((l) => l.id === this.initialEditLogId)
+        if (match) {
+          this.editLog(match)
+          return
+        }
+      }
       if (this.initialLogForm && this.isClerk) {
         this.openNewForm()
       }
@@ -583,10 +619,11 @@ export default {
     statusLabel,
     statusClass,
     loadHistory() {
+      const id = this.targetUnitId || (this.unit && this.unit.id)
       this.loading = true
       this.error = ''
       return HTTP()
-        .get(`fleet/units/${this.unit.id}/maintenance`)
+        .get(`fleet/units/${id}/maintenance`)
         .then((res) => {
           this.unitDetail = res.data.unit
           this.logs = res.data.logs || []
@@ -601,6 +638,13 @@ export default {
         .finally(() => {
           this.loading = false
         })
+    },
+    handleTargetUnitChange() {
+      this.loadHistory().then(() => {
+        if (this.unitDetail) {
+          this.form.meterHours = this.unitDetail.meterHours || 0
+        }
+      })
     },
     toggleComposer() {
       if (this.showForm) {
@@ -679,9 +723,10 @@ export default {
         notes: this.form.notes.trim(),
         technician: this.form.technician.trim()
       }
+      const activeId = this.targetUnitId || this.unit.id
       const req = this.editingId
         ? HTTP().patch(`fleet/maintenance/${this.editingId}`, payload)
-        : HTTP().post(`fleet/units/${this.unit.id}/maintenance`, payload)
+        : HTTP().post(`fleet/units/${activeId}/maintenance`, payload)
 
       req
         .then((res) => {

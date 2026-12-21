@@ -534,6 +534,9 @@
             </span>
           </div>
           <div style="display: flex; align-items: center; gap: 16px;">
+            <router-link to="/maintenance" class="surface-meta" style="color: var(--ink-secondary); font-weight: 600;">
+              Maintenance log
+            </router-link>
             <router-link to="/schedule" class="surface-meta" style="color: var(--ink-secondary); font-weight: 600;">
               Schedule blockouts
             </router-link>
