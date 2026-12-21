@@ -516,6 +516,80 @@
         </section>
       </div>
 
+      <!-- Maintenance & Inspection Alerts -->
+      <section v-if="dashboard.maintenanceAlerts" class="surface">
+        <div class="surface-header">
+          <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+            <h2 class="surface-title">
+              {{ isClerk ? 'Maintenance & inspection alerts' : 'Fleet condition & service notices' }}
+            </h2>
+            <span class="surface-meta mono">
+              <template v-if="dashboard.maintenanceAlerts.openCount > 0">
+                {{ dashboard.maintenanceAlerts.openCount }} open
+                <template v-if="dashboard.maintenanceAlerts.inMaintenanceCount"> · {{ dashboard.maintenanceAlerts.inMaintenanceCount }} in maintenance</template>
+                <template v-if="dashboard.maintenanceAlerts.needsInspectionCount"> · {{ dashboard.maintenanceAlerts.needsInspectionCount }} awaiting inspection</template>
+                <template v-if="dashboard.maintenanceAlerts.outOfServiceCount"> · {{ dashboard.maintenanceAlerts.outOfServiceCount }} out of service</template>
+              </template>
+              <template v-else>All {{ dashboard.metrics.totalUnits }} units serviceable</template>
+            </span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 16px;">
+            <router-link to="/schedule" class="surface-meta" style="color: var(--ink-secondary); font-weight: 600;">
+              Schedule blockouts
+            </router-link>
+            <router-link
+              :to="dashboard.maintenanceAlerts.openCount > 0 ? '/plantlisting?condition=ATTENTION' : '/plantlisting'"
+              class="surface-meta"
+              style="color: var(--amber-ink); font-weight: 600;"
+            >
+              View fleet
+            </router-link>
+          </div>
+        </div>
+
+        <div v-if="!dashboard.maintenanceAlerts.items || dashboard.maintenanceAlerts.items.length === 0" class="empty-state" style="padding: 24px 20px;">
+          <p class="empty-text" style="margin: 0;">All fleet units are marked serviceable with no open maintenance or inspection holds.</p>
+        </div>
+
+        <div v-else class="action-list">
+          <div v-for="alert in dashboard.maintenanceAlerts.items" :key="'maint-' + alert.id" class="action-row">
+            <div class="action-info">
+              <div class="action-title">
+                <span class="mono">{{ alert.serialNumber }}</span> · {{ alert.plantName }}
+                <span style="font-weight: 400; color: var(--ink-muted);">· {{ alert.title }}</span>
+              </div>
+              <div class="action-meta">
+                <span :class="statusClass(alert.equipmentCondition)">
+                  {{ statusLabel(alert.equipmentCondition) }}
+                </span>
+                <span>{{ statusLabel(alert.type) }}</span>
+                <span v-if="alert.blockStartDate && alert.blockEndDate" class="mono nowrap" style="color: var(--amber-ink);">
+                  Blocked {{ alert.blockStartDate }} → {{ alert.blockEndDate }}
+                </span>
+                <span v-if="alert.flaggedCount > 0" class="mono nowrap" style="color: var(--red);">
+                  {{ alert.flaggedCount }} flagged {{ plural(alert.flaggedCount, 'check') }}
+                </span>
+                <span v-if="isClerk && alert.technician" class="nowrap">Tech: {{ alert.technician }}</span>
+              </div>
+            </div>
+
+            <div class="action-buttons">
+              <button type="button" class="btn btn-sm" @click="goSchedule">
+                Schedule
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="isClerk ? 'btn-primary' : ''"
+                @click="openMaintenanceUnit(alert)"
+              >
+                {{ isClerk ? 'Inspect / resolve' : 'Status log' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Recent Orders Table -->
       <section class="surface">
         <div class="surface-header">
@@ -596,6 +670,15 @@
         @updated="onModalUpdated"
       />
     </transition>
+
+    <transition name="modal">
+      <unit-maintenance-drawer
+        v-if="maintenanceUnit"
+        :unit="maintenanceUnit"
+        @close="maintenanceUnit = null"
+        @updated="loadDashboard"
+      />
+    </transition>
   </div>
 </template>
 
@@ -608,6 +691,7 @@ import PoDetailsModal from '../components/allocations/PODetailsModal.vue'
 import ExtensionModal from '../components/allocations/ExtensionModal.vue'
 import PaymentModal from '../components/allocations/PaymentModal.vue'
 import KpiTrendChart from '../components/dashboard/KpiTrendChart.vue'
+import UnitMaintenanceDrawer from '../components/fleet/UnitMaintenanceDrawer.vue'
 
 export default {
   name: 'DashboardView',
@@ -615,7 +699,8 @@ export default {
     PoDetailsModal,
     ExtensionModal,
     PaymentModal,
-    KpiTrendChart
+    KpiTrendChart,
+    UnitMaintenanceDrawer
   },
   data() {
     return {
@@ -626,7 +711,8 @@ export default {
       busyId: null,
       selectedOrder: null,
       extensionOrder: null,
-      paymentOrder: null
+      paymentOrder: null,
+      maintenanceUnit: null
     }
   },
   computed: {
@@ -752,6 +838,18 @@ export default {
     },
     goFleet(location) {
       this.$router.push({ path: '/plantlisting', query: { location } })
+    },
+    goSchedule() {
+      this.$router.push({ path: '/schedule' })
+    },
+    openMaintenanceUnit(alert) {
+      this.maintenanceUnit = {
+        id: alert.unitId,
+        serialNumber: alert.serialNumber,
+        equipmentCondition: alert.equipmentCondition,
+        location: alert.location,
+        plantInfo: { name: alert.plantName, description: '' }
+      }
     },
     runOrderAction(id, subpath, method, successMsg) {
       this.busyId = id

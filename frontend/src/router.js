@@ -3,6 +3,7 @@ import Router from 'vue-router'
 import DashboardView from './views/DashboardView.vue'
 import NewOrderView from './views/NewOrderView.vue'
 import About from './views/About.vue'
+import ScheduleView from './views/ScheduleView.vue'
 import PlantListing from './views/PlantListing.vue'
 import Login from './components/auth/Login.vue'
 import auth from './components/auth/auth.js'
@@ -38,6 +39,13 @@ export default new Router({
       name: 'orders',
       component: About,
       meta: { title: 'Orders' },
+      beforeEnter: requireAuth
+    },
+    {
+      path: '/schedule',
+      name: 'schedule',
+      component: ScheduleView,
+      meta: { title: 'Schedule' },
       beforeEnter: requireAuth
     },
     {

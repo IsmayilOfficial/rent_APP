@@ -7,6 +7,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 
 // Confined local JSON database path
@@ -33,24 +34,107 @@ function verifyPassword(password, user) {
   return crypto.timingSafeEqual(computed, stored);
 }
 
-// In-memory session store (Bearer tokens issued by POST /api/auth/login)
-const sessions = new Map();
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+// Persistent session store (token hashes stored in data/rentit-db.json so logins survive refresh/restart)
+const SESSION_COOKIE = 'rentit_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+function parseCookies(header) {
+  const cookies = {};
+  if (!header || typeof header !== 'string') return cookies;
+  header.split(';').forEach((part) => {
+    const idx = part.indexOf('=');
+    if (idx === -1) return;
+    const key = part.slice(0, idx).trim();
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      cookies[key] = decodeURIComponent(rawVal);
+    } catch {
+      cookies[key] = rawVal;
+    }
+  });
+  return cookies;
+}
+
+function isSecureRequest(req) {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function setSessionCookie(req, res, token) {
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
+  const parts = [
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    `Max-Age=${maxAge}`,
+  ];
+  if (isSecureRequest(req)) {
+    parts.push('SameSite=None', 'Secure');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req, res) {
+  const parts = [
+    `${SESSION_COOKIE}=`,
+    'HttpOnly',
+    'Path=/',
+    'Max-Age=0',
+  ];
+  if (isSecureRequest(req)) {
+    parts.push('SameSite=None', 'Secure');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function pruneExpiredSessions() {
+  if (!Array.isArray(db.sessions)) {
+    db.sessions = [];
+    return;
+  }
+  const now = Date.now();
+  db.sessions = db.sessions.filter((s) => s && s.tokenHash && s.username && s.expiresAt > now);
+}
 
 function createSession(username) {
+  pruneExpiredSessions();
   const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, {
+  db.sessions.push({
+    tokenHash: hashSessionToken(token),
     username,
+    createdAt: Date.now(),
     expiresAt: Date.now() + SESSION_TTL_MS,
   });
+  saveDb();
   return token;
 }
 
+function deleteSession(token) {
+  if (!token || !Array.isArray(db.sessions)) return;
+  const targetHash = hashSessionToken(token);
+  const before = db.sessions.length;
+  db.sessions = db.sessions.filter((s) => s.tokenHash !== targetHash);
+  if (db.sessions.length !== before) {
+    saveDb();
+  }
+}
+
 function getSessionUser(token) {
-  const record = sessions.get(token);
+  if (!token || !Array.isArray(db.sessions)) return null;
+  const targetHash = hashSessionToken(token);
+  const record = db.sessions.find((s) => s.tokenHash === targetHash);
   if (!record) return null;
   if (record.expiresAt < Date.now()) {
-    sessions.delete(token);
+    deleteSession(token);
     return null;
   }
   const user = db.users.find((u) => u.username === record.username);
@@ -97,6 +181,7 @@ function buildSeedData() {
       invoice: 3,
       remittance: 2,
       extension: 2,
+      maintenance: 6,
     },
     users: [
       {
@@ -172,16 +257,16 @@ function buildSeedData() {
       },
     ],
     plantItems: [
-      { id: 1, serialNumber: 'EXC-101', equipmentCondition: 'SERVICEABLE', plantInfoId: 1, location: 'IN_STORE' },
-      { id: 2, serialNumber: 'EXC-102', equipmentCondition: 'SERVICEABLE', plantInfoId: 1, location: 'DISPATCHED' },
-      { id: 3, serialNumber: 'EXC-201', equipmentCondition: 'SERVICEABLE', plantInfoId: 2, location: 'DISPATCHED' },
-      { id: 4, serialNumber: 'EXC-202', equipmentCondition: 'SERVICEABLE', plantInfoId: 2, location: 'IN_STORE' },
-      { id: 5, serialNumber: 'MID-301', equipmentCondition: 'SERVICEABLE', plantInfoId: 3, location: 'IN_STORE' },
-      { id: 6, serialNumber: 'MID-401', equipmentCondition: 'SERVICEABLE', plantInfoId: 4, location: 'RETURNED' },
-      { id: 7, serialNumber: 'MAX-501', equipmentCondition: 'SERVICEABLE', plantInfoId: 5, location: 'IN_STORE' },
-      { id: 8, serialNumber: 'MAX-502', equipmentCondition: 'SERVICEABLE', plantInfoId: 5, location: 'DISPATCHED' },
-      { id: 9, serialNumber: 'DMP-601', equipmentCondition: 'SERVICEABLE', plantInfoId: 6, location: 'IN_STORE' },
-      { id: 10, serialNumber: 'DMP-602', equipmentCondition: 'SERVICEABLE', plantInfoId: 6, location: 'RETURNED' },
+      { id: 1, serialNumber: 'EXC-101', equipmentCondition: 'SERVICEABLE', plantInfoId: 1, location: 'IN_STORE', meterHours: 740 },
+      { id: 2, serialNumber: 'EXC-102', equipmentCondition: 'SERVICEABLE', plantInfoId: 1, location: 'DISPATCHED', meterHours: 980 },
+      { id: 3, serialNumber: 'EXC-201', equipmentCondition: 'SERVICEABLE', plantInfoId: 2, location: 'DISPATCHED', meterHours: 1120 },
+      { id: 4, serialNumber: 'EXC-202', equipmentCondition: 'SERVICEABLE', plantInfoId: 2, location: 'IN_STORE', meterHours: 890 },
+      { id: 5, serialNumber: 'MID-301', equipmentCondition: 'SERVICEABLE', plantInfoId: 3, location: 'IN_STORE', meterHours: 615 },
+      { id: 6, serialNumber: 'MID-401', equipmentCondition: 'NEEDS_INSPECTION', plantInfoId: 4, location: 'RETURNED', meterHours: 1480 },
+      { id: 7, serialNumber: 'MAX-501', equipmentCondition: 'IN_MAINTENANCE', plantInfoId: 5, location: 'IN_STORE', meterHours: 2510 },
+      { id: 8, serialNumber: 'MAX-502', equipmentCondition: 'SERVICEABLE', plantInfoId: 5, location: 'DISPATCHED', meterHours: 2190 },
+      { id: 9, serialNumber: 'DMP-601', equipmentCondition: 'SERVICEABLE', plantInfoId: 6, location: 'IN_STORE', meterHours: 1620 },
+      { id: 10, serialNumber: 'DMP-602', equipmentCondition: 'SERVICEABLE', plantInfoId: 6, location: 'RETURNED', meterHours: 1940 },
     ],
     reservations: [
       { id: 1, plantItemId: 2, startDate: isoOffsetDays(2), endDate: isoOffsetDays(8) },
@@ -317,7 +402,138 @@ function buildSeedData() {
         statusMessages: [],
       },
     ],
+    maintenanceLogs: buildDefaultMaintenanceLogs(),
   };
+}
+
+function buildDefaultMaintenanceLogs() {
+  return [
+    {
+      id: 1,
+      plantItemId: 6,
+      type: 'INSPECTION',
+      title: 'Post-hire safety & hydraulic inspection',
+      conditionAfter: 'NEEDS_INSPECTION',
+      status: 'OPEN',
+      performedAt: isoOffsetDays(0),
+      blockStartDate: '',
+      blockEndDate: '',
+      meterHours: 1480,
+      cost: 0,
+      technician: 'Erik Tamm',
+      checklist: [
+        { item: 'Hydraulic hoses & couplings', result: 'FLAG' },
+        { item: 'Tracks / tires & undercarriage', result: 'PASS' },
+        { item: 'Engine fluids, filters & coolant', result: 'PASS' },
+        { item: 'Safety interlocks, lights & beacon', result: 'PASS' },
+        { item: 'Bucket, pins & structural frame', result: 'PASS' },
+      ],
+      notes: 'Minor hydraulic weeping noticed at quick-coupler on return from PO-2. Hold pending seal check.',
+      createdBy: 'clerk1',
+      createdAt: isoOffsetDays(0),
+      resolvedAt: null,
+    },
+    {
+      id: 2,
+      plantItemId: 7,
+      type: 'PREVENTIVE_SERVICE',
+      title: '500-hour undercarriage & hydraulic service',
+      conditionAfter: 'IN_MAINTENANCE',
+      status: 'SCHEDULED',
+      performedAt: isoOffsetDays(0),
+      blockStartDate: isoOffsetDays(0),
+      blockEndDate: isoOffsetDays(2),
+      meterHours: 2510,
+      cost: 420,
+      technician: 'Kaur Poder',
+      checklist: [
+        { item: 'Hydraulic hoses & couplings', result: 'PASS' },
+        { item: 'Tracks / tires & undercarriage', result: 'PASS' },
+        { item: 'Engine fluids, filters & coolant', result: 'FLAG' },
+        { item: 'Safety interlocks, lights & beacon', result: 'PASS' },
+        { item: 'Bucket, pins & structural frame', result: 'PASS' },
+      ],
+      notes: 'Scheduled workshop bay service: engine oil, hydraulic return filter, and track tension calibration.',
+      createdBy: 'clerk1',
+      createdAt: isoOffsetDays(-1),
+      resolvedAt: null,
+    },
+    {
+      id: 3,
+      plantItemId: 4,
+      type: 'INSPECTION',
+      title: 'Yard safety & boom pin inspection',
+      conditionAfter: 'SERVICEABLE',
+      status: 'COMPLETED',
+      performedAt: isoOffsetDays(-8),
+      blockStartDate: '',
+      blockEndDate: '',
+      meterHours: 890,
+      cost: 95,
+      technician: 'Erik Tamm',
+      checklist: [
+        { item: 'Hydraulic hoses & couplings', result: 'PASS' },
+        { item: 'Tracks / tires & undercarriage', result: 'PASS' },
+        { item: 'Engine fluids, filters & coolant', result: 'PASS' },
+        { item: 'Safety interlocks, lights & beacon', result: 'PASS' },
+        { item: 'Bucket, pins & structural frame', result: 'PASS' },
+      ],
+      notes: 'All structural pins greased and cleared for upcoming dispatch.',
+      createdBy: 'clerk1',
+      createdAt: isoOffsetDays(-8),
+      resolvedAt: isoOffsetDays(-8),
+    },
+    {
+      id: 4,
+      plantItemId: 10,
+      type: 'REPAIR',
+      title: 'Tail-gate latch replacement & brake check',
+      conditionAfter: 'SERVICEABLE',
+      status: 'COMPLETED',
+      performedAt: isoOffsetDays(-6),
+      blockStartDate: isoOffsetDays(-6),
+      blockEndDate: isoOffsetDays(-5),
+      meterHours: 1940,
+      cost: 310,
+      technician: 'Kaur Poder',
+      checklist: [
+        { item: 'Hydraulic hoses & couplings', result: 'PASS' },
+        { item: 'Tracks / tires & undercarriage', result: 'PASS' },
+        { item: 'Engine fluids, filters & coolant', result: 'PASS' },
+        { item: 'Safety interlocks, lights & beacon', result: 'PASS' },
+        { item: 'Bucket, pins & structural frame', result: 'PASS' },
+      ],
+      notes: 'Replaced rear tailgate locking pin following quarry haulage on PO-5.',
+      createdBy: 'clerk1',
+      createdAt: isoOffsetDays(-6),
+      resolvedAt: isoOffsetDays(-5),
+    },
+    {
+      id: 5,
+      plantItemId: 3,
+      type: 'INSPECTION',
+      title: 'Pre-dispatch safety & track check',
+      conditionAfter: 'SERVICEABLE',
+      status: 'COMPLETED',
+      performedAt: isoOffsetDays(-3),
+      blockStartDate: '',
+      blockEndDate: '',
+      meterHours: 1120,
+      cost: 60,
+      technician: 'Erik Tamm',
+      checklist: [
+        { item: 'Hydraulic hoses & couplings', result: 'PASS' },
+        { item: 'Tracks / tires & undercarriage', result: 'PASS' },
+        { item: 'Engine fluids, filters & coolant', result: 'PASS' },
+        { item: 'Safety interlocks, lights & beacon', result: 'PASS' },
+        { item: 'Bucket, pins & structural frame', result: 'PASS' },
+      ],
+      notes: 'Signed off for PO-3 dispatch.',
+      createdBy: 'clerk1',
+      createdAt: isoOffsetDays(-3),
+      resolvedAt: isoOffsetDays(-3),
+    },
+  ];
 }
 
 function saveDb() {
@@ -334,6 +550,30 @@ function loadDb() {
     if (fs.existsSync(DB_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
       if (parsed && parsed.version === 2 && Array.isArray(parsed.purchaseOrders)) {
+        if (!Array.isArray(parsed.sessions)) parsed.sessions = [];
+        let migrated = false;
+        if (!parsed.counters) parsed.counters = {};
+        if (!Array.isArray(parsed.maintenanceLogs)) {
+          parsed.maintenanceLogs = buildDefaultMaintenanceLogs();
+          parsed.counters.maintenance = 6;
+          const defaultHours = { 1: 740, 2: 980, 3: 1120, 4: 890, 5: 615, 6: 1480, 7: 2510, 8: 2190, 9: 1620, 10: 1940 };
+          parsed.plantItems.forEach((item) => {
+            if (typeof item.meterHours !== 'number') {
+              item.meterHours = defaultHours[item.id] || 500;
+            }
+            if (item.id === 6) item.equipmentCondition = 'NEEDS_INSPECTION';
+            if (item.id === 7) item.equipmentCondition = 'IN_MAINTENANCE';
+          });
+          migrated = true;
+        }
+        if (typeof parsed.counters.maintenance !== 'number') {
+          const maxId = parsed.maintenanceLogs.reduce((m, l) => Math.max(m, l.id || 0), 0);
+          parsed.counters.maintenance = maxId + 1;
+          migrated = true;
+        }
+        if (migrated) {
+          fs.writeFileSync(DB_FILE, JSON.stringify(parsed, null, 2), 'utf8');
+        }
         return parsed;
       }
     }
@@ -341,6 +581,7 @@ function loadDb() {
     console.warn('Could not read existing data file, reseeding:', err.message);
   }
   const seeded = buildSeedData();
+  seeded.sessions = [];
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -349,6 +590,7 @@ function loadDb() {
 }
 
 const db = loadDb();
+pruneExpiredSessions();
 
 // --- Auth Middleware ---
 
@@ -370,6 +612,10 @@ function extractUserFromRequest(req) {
     } catch {
       return null;
     }
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies[SESSION_COOKIE]) {
+    return getSessionUser(cookies[SESSION_COOKIE]);
   }
   return null;
 }
@@ -415,10 +661,90 @@ function datesOverlap(aStart, aEnd, bStart, bEnd) {
   return aStart <= bEnd && bStart <= aEnd;
 }
 
+const VALID_CONDITIONS = new Set(['SERVICEABLE', 'NEEDS_INSPECTION', 'IN_MAINTENANCE', 'OUT_OF_SERVICE']);
+const VALID_MAINTENANCE_TYPES = new Set(['INSPECTION', 'PREVENTIVE_SERVICE', 'REPAIR', 'DAMAGE_REPORT']);
+const VALID_MAINTENANCE_STATUSES = new Set(['OPEN', 'SCHEDULED', 'COMPLETED']);
+
+function getMaintenanceLogsForItem(itemId) {
+  return (db.maintenanceLogs || [])
+    .filter((l) => l.plantItemId === itemId)
+    .sort((a, b) => {
+      const dateCmp = String(b.performedAt || b.createdAt || '').localeCompare(String(a.performedAt || a.createdAt || ''));
+      if (dateCmp !== 0) return dateCmp;
+      return (b.id || 0) - (a.id || 0);
+    });
+}
+
+function recomputeItemCondition(itemId) {
+  const item = db.plantItems.find((i) => i.id === itemId);
+  if (!item) return null;
+  const todayIso = isoOffsetDays(0);
+  const logs = getMaintenanceLogsForItem(itemId);
+  const activeNow = logs.filter((l) => {
+    if (l.status === 'COMPLETED') return false;
+    if (l.blockStartDate && l.blockStartDate > todayIso) return false;
+    return true;
+  });
+
+  if (activeNow.some((l) => l.conditionAfter === 'OUT_OF_SERVICE')) {
+    item.equipmentCondition = 'OUT_OF_SERVICE';
+  } else if (activeNow.some((l) => l.conditionAfter === 'IN_MAINTENANCE')) {
+    item.equipmentCondition = 'IN_MAINTENANCE';
+  } else if (activeNow.some((l) => l.conditionAfter === 'NEEDS_INSPECTION')) {
+    item.equipmentCondition = 'NEEDS_INSPECTION';
+  } else if (activeNow.length > 0) {
+    item.equipmentCondition = activeNow[0].conditionAfter || 'NEEDS_INSPECTION';
+  } else {
+    const latestCompleted = logs.find((l) => l.status === 'COMPLETED');
+    item.equipmentCondition = (latestCompleted && latestCompleted.conditionAfter) || 'SERVICEABLE';
+  }
+  return item.equipmentCondition;
+}
+
+function sanitizeMaintenanceLog(log, clerk) {
+  return {
+    id: log.id,
+    plantItemId: log.plantItemId,
+    type: log.type,
+    title: log.title,
+    conditionAfter: log.conditionAfter,
+    status: log.status,
+    performedAt: log.performedAt,
+    blockStartDate: log.blockStartDate || '',
+    blockEndDate: log.blockEndDate || '',
+    meterHours: typeof log.meterHours === 'number' ? log.meterHours : 0,
+    cost: clerk ? (typeof log.cost === 'number' ? log.cost : 0) : null,
+    technician: clerk ? (log.technician || '') : '',
+    checklist: Array.isArray(log.checklist) ? log.checklist : [],
+    notes: log.notes || '',
+    createdBy: clerk ? (log.createdBy || '') : '',
+    createdAt: log.createdAt || '',
+    resolvedAt: log.resolvedAt || null,
+  };
+}
+
 function findAvailableItems(plantEntryId, startDate, endDate, ignoreReservationIds = []) {
   const ignoreSet = new Set(ignoreReservationIds);
+  const todayIso = isoOffsetDays(0);
   return db.plantItems.filter((item) => {
     if (item.plantInfoId !== plantEntryId) return false;
+    if (item.equipmentCondition === 'OUT_OF_SERVICE') return false;
+    if (item.equipmentCondition === 'IN_MAINTENANCE' && datesOverlap(todayIso, todayIso, startDate, endDate)) {
+      const hasDatedBlock = (db.maintenanceLogs || []).some(
+        (l) => l.plantItemId === item.id && l.status !== 'COMPLETED' && l.blockStartDate && l.blockEndDate
+      );
+      if (!hasDatedBlock) return false;
+    }
+    const maintConflict = (db.maintenanceLogs || []).some(
+      (l) =>
+        l.plantItemId === item.id &&
+        l.status !== 'COMPLETED' &&
+        l.blockStartDate &&
+        l.blockEndDate &&
+        datesOverlap(l.blockStartDate, l.blockEndDate, startDate, endDate)
+    );
+    if (maintConflict) return false;
+
     const conflict = db.reservations.some(
       (r) =>
         !ignoreSet.has(r.id) &&
@@ -469,11 +795,18 @@ function findActiveOrderForItem(itemId) {
 
 function toItemDTO(item, user) {
   if (!item) return null;
+  const clerk = isClerk(user);
   const entry = db.plantEntries.find((e) => e.id === item.plantInfoId);
   const location = item.location || 'IN_STORE';
+  const logs = getMaintenanceLogsForItem(item.id);
+  const openLogs = logs.filter((l) => l.status !== 'COMPLETED');
+  const nextBlockout = openLogs
+    .filter((l) => l.blockStartDate && l.blockEndDate)
+    .sort((a, b) => a.blockStartDate.localeCompare(b.blockStartDate))[0] || null;
+  const latestLog = logs[0] || null;
   const links = [];
 
-  if (isClerk(user)) {
+  if (clerk) {
     if (location === 'IN_STORE' || location === 'RETURNED') {
       links.push({
         rel: 'dispatch-Plants',
@@ -494,6 +827,18 @@ function toItemDTO(item, user) {
     serialNumber: item.serialNumber,
     equipmentCondition: item.equipmentCondition,
     location,
+    meterHours: typeof item.meterHours === 'number' ? item.meterHours : 0,
+    openMaintenanceCount: openLogs.length,
+    latestMaintenance: latestLog ? sanitizeMaintenanceLog(latestLog, clerk) : null,
+    nextScheduledBlockout: nextBlockout
+      ? {
+          id: nextBlockout.id,
+          title: nextBlockout.title,
+          type: nextBlockout.type,
+          blockStartDate: nextBlockout.blockStartDate,
+          blockEndDate: nextBlockout.blockEndDate,
+        }
+      : null,
     plantInfo: toEntryDTO(entry),
     currentOrder: findActiveOrderForItem(item.id),
     links,
@@ -593,15 +938,29 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(401).json({ error: 'Invalid username or password.' });
   }
   const token = createSession(user.username);
+  setSessionCookie(req, res, token);
   return res.json({ token, ...sanitizeUser(user) });
 });
 
 app.post('/api/auth/logout', (req, res) => {
   const header = req.headers.authorization || '';
   if (header.startsWith('Bearer ')) {
-    sessions.delete(header.slice(7).trim());
+    deleteSession(header.slice(7).trim());
   }
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies[SESSION_COOKIE]) {
+    deleteSession(cookies[SESSION_COOKIE]);
+  }
+  clearSessionCookie(req, res);
   res.json({ ok: true });
+});
+
+app.get('/api/auth/session', (req, res) => {
+  const user = extractUserFromRequest(req);
+  if (!user) {
+    return res.json({ authenticated: false });
+  }
+  return res.json({ authenticated: true, ...sanitizeUser(user) });
 });
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
@@ -865,6 +1224,41 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     .slice(0, 6)
     .map((po) => toOrderDTO(po, req.user, false));
 
+  const conditionRank = { OUT_OF_SERVICE: 1, IN_MAINTENANCE: 2, NEEDS_INSPECTION: 3, SERVICEABLE: 4 };
+  const openMaintenanceLogs = (db.maintenanceLogs || [])
+    .filter((l) => l.status !== 'COMPLETED')
+    .map((l) => {
+      const unit = db.plantItems.find((i) => i.id === l.plantItemId);
+      const entry = unit ? db.plantEntries.find((e) => e.id === unit.plantInfoId) : null;
+      return {
+        id: l.id,
+        unitId: l.plantItemId,
+        serialNumber: unit ? unit.serialNumber : 'Unit',
+        plantName: entry ? entry.name : 'Equipment',
+        location: unit ? unit.location : 'IN_STORE',
+        equipmentCondition: unit ? unit.equipmentCondition : l.conditionAfter,
+        type: l.type,
+        title: l.title,
+        status: l.status,
+        conditionAfter: l.conditionAfter,
+        performedAt: l.performedAt,
+        blockStartDate: l.blockStartDate || '',
+        blockEndDate: l.blockEndDate || '',
+        technician: clerk ? (l.technician || '') : '',
+        flaggedCount: Array.isArray(l.checklist) ? l.checklist.filter((c) => c.result === 'FLAG').length : 0,
+      };
+    })
+    .sort((a, b) => (conditionRank[a.equipmentCondition] || 9) - (conditionRank[b.equipmentCondition] || 9));
+
+  const maintenanceAlerts = {
+    openCount: openMaintenanceLogs.length,
+    inMaintenanceCount: db.plantItems.filter((i) => i.equipmentCondition === 'IN_MAINTENANCE').length,
+    needsInspectionCount: db.plantItems.filter((i) => i.equipmentCondition === 'NEEDS_INSPECTION').length,
+    outOfServiceCount: db.plantItems.filter((i) => i.equipmentCondition === 'OUT_OF_SERVICE').length,
+    scheduledBlockoutsCount: openMaintenanceLogs.filter((l) => l.blockStartDate && l.blockEndDate).length,
+    items: openMaintenanceLogs,
+  };
+
   res.json({
     role: clerk ? 'CLERK' : 'SITE_ENGINEER',
     metrics: clerk
@@ -887,6 +1281,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
           collectedValue,
           totalPipelineValue,
           totalOrdersCount,
+          maintenanceAlertsCount: openMaintenanceLogs.length,
         }
       : {
           pendingRequests: pendingApprovals.length,
@@ -904,6 +1299,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
           availabilityRate,
           totalUnits,
           totalOrdersCount,
+          maintenanceAlertsCount: openMaintenanceLogs.length,
         },
     trends: {
       days: trendDays,
@@ -911,11 +1307,425 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
       deltas: trendDeltas,
     },
     actionQueue,
+    maintenanceAlerts,
     fleetBreakdown,
     categoryUtilization,
     statusDistribution,
     activeSchedule,
     recentOrders,
+  });
+});
+
+// --- Schedule Timeline Endpoint ---
+
+app.get('/api/schedule', requireAuth, (req, res) => {
+  const requestedDays = parseInt(req.query.days, 10);
+  const windowDays = requestedDays === 14 ? 14 : 28;
+  const todayIso = isoOffsetDays(0);
+
+  const startIso = isValidIsoDate(req.query.start) ? req.query.start : isoOffsetDays(-3);
+  const addDays = (iso, delta) => {
+    const dt = new Date(`${iso}T00:00:00Z`);
+    dt.setUTCDate(dt.getUTCDate() + delta);
+    return dt.toISOString().slice(0, 10);
+  };
+  const endIso = addDays(startIso, windowDays - 1);
+
+  const dayFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', timeZone: 'UTC' });
+  const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
+  const weekdayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
+
+  const dates = [];
+  for (let i = 0; i < windowDays; i += 1) {
+    const iso = addDays(startIso, i);
+    const dt = new Date(`${iso}T00:00:00Z`);
+    const dow = dt.getUTCDay();
+    dates.push({
+      iso,
+      dayNum: dayFmt.format(dt),
+      monthShort: monthFmt.format(dt),
+      weekday: weekdayFmt.format(dt),
+      isWeekend: dow === 0 || dow === 6,
+      isToday: iso === todayIso,
+      isMonthStart: dt.getUTCDate() === 1 || i === 0,
+    });
+  }
+
+  const clerk = isClerk(req.user);
+
+  const units = db.plantItems.map((item) => {
+    const entry = db.plantEntries.find((e) => e.id === item.plantInfoId);
+    const itemResIds = new Set(db.reservations.filter((r) => r.plantItemId === item.id).map((r) => r.id));
+
+    const bookings = db.purchaseOrders
+      .filter((po) => po.reservationIds.some((rid) => itemResIds.has(rid)))
+      .filter((po) => datesOverlap(po.rentalPeriod.startDate, po.rentalPeriod.endDate, startIso, endIso))
+      .map((po) => {
+        const canView = canAccessOrder(req.user, po);
+        const days = computeDays(po.rentalPeriod.startDate, po.rentalPeriod.endDate);
+        if (!canView) {
+          return {
+            id: po.id,
+            restricted: true,
+            status: 'RESERVED',
+            startDate: po.rentalPeriod.startDate,
+            endDate: po.rentalPeriod.endDate,
+            days,
+            label: 'Reserved',
+            customerReference: '',
+            siteAddress: '',
+            total: null,
+          };
+        }
+        return {
+          id: po.id,
+          restricted: false,
+          status: po.status,
+          startDate: po.rentalPeriod.startDate,
+          endDate: po.rentalPeriod.endDate,
+          days,
+          label: `PO-${po.id}`,
+          customerReference: po.customerReference || po.createdby,
+          siteAddress: po.siteAddress || '',
+          total: po.total,
+          createdby: po.createdby,
+          hasExtension: Boolean(po.extensionId),
+        };
+      })
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+    const maintenanceBlocks = (db.maintenanceLogs || [])
+      .filter(
+        (l) =>
+          l.plantItemId === item.id &&
+          l.status !== 'COMPLETED' &&
+          l.blockStartDate &&
+          l.blockEndDate &&
+          datesOverlap(l.blockStartDate, l.blockEndDate, startIso, endIso)
+      )
+      .map((l) => ({
+        id: l.id,
+        kind: 'MAINTENANCE',
+        unitId: item.id,
+        restricted: false,
+        status: 'MAINTENANCE',
+        conditionAfter: l.conditionAfter,
+        logStatus: l.status,
+        type: l.type,
+        title: l.title,
+        startDate: l.blockStartDate,
+        endDate: l.blockEndDate,
+        days: computeDays(l.blockStartDate, l.blockEndDate),
+        label: l.type === 'PREVENTIVE_SERVICE' ? 'Service' : l.type === 'REPAIR' ? 'Repair' : 'Maintenance',
+        customerReference: l.title,
+        siteAddress: clerk && l.technician ? `Tech: ${l.technician}` : '',
+        total: clerk && typeof l.cost === 'number' && l.cost > 0 ? l.cost : null,
+      }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+    return {
+      id: item.id,
+      serialNumber: item.serialNumber,
+      equipmentCondition: item.equipmentCondition,
+      location: item.location,
+      meterHours: typeof item.meterHours === 'number' ? item.meterHours : 0,
+      plantInfo: entry
+        ? {
+            id: entry.id,
+            name: entry.name,
+            category: entry.category || 'Equipment',
+            description: entry.description,
+            price: entry.price,
+          }
+        : null,
+      bookings,
+      maintenanceBlocks,
+    };
+  });
+
+  // Sort units by category then model then serial for clean visual grouping
+  units.sort((a, b) => {
+    const catA = (a.plantInfo && a.plantInfo.category) || '';
+    const catB = (b.plantInfo && b.plantInfo.category) || '';
+    if (catA !== catB) return catA.localeCompare(catB);
+    const nameA = (a.plantInfo && a.plantInfo.name) || '';
+    const nameB = (b.plantInfo && b.plantInfo.name) || '';
+    if (nameA !== nameB) return nameA.localeCompare(nameB);
+    return a.serialNumber.localeCompare(b.serialNumber);
+  });
+
+  const totalUnits = units.length;
+  const capacityUnitDays = totalUnits * windowDays;
+  let bookedUnitDays = 0;
+  let maintenanceUnitDays = 0;
+  let peakDailyBooked = 0;
+  const dailyUtilization = dates.map((d) => {
+    const booked = units.filter((u) =>
+      u.bookings.some((b) => b.startDate <= d.iso && d.iso <= b.endDate)
+    ).length;
+    const maintenance = units.filter((u) =>
+      u.maintenanceBlocks.some((m) => m.startDate <= d.iso && d.iso <= m.endDate)
+    ).length;
+    bookedUnitDays += booked;
+    maintenanceUnitDays += maintenance;
+    if (booked > peakDailyBooked) peakDailyBooked = booked;
+    return {
+      date: d.iso,
+      booked,
+      maintenance,
+      total: totalUnits,
+      pct: totalUnits > 0 ? Math.round((booked / totalUnits) * 100) : 0,
+    };
+  });
+
+  const uniqueVisibleBookings = new Map();
+  let maintenanceBlockCount = 0;
+  units.forEach((u) => {
+    u.bookings.forEach((b) => {
+      if (clerk || !b.restricted) {
+        uniqueVisibleBookings.set(b.id, b);
+      }
+    });
+    maintenanceBlockCount += u.maintenanceBlocks.length;
+  });
+  const bookingList = Array.from(uniqueVisibleBookings.values());
+  const activeBookingsCount = bookingList.filter((b) => b.status === 'OPEN' || b.status === 'PENDING_EXTENSION').length;
+  const pendingBookingsCount = bookingList.filter((b) => b.status === 'PENDING' || b.status === 'PENDING_EXTENSION').length;
+
+  res.json({
+    startDate: startIso,
+    endDate: endIso,
+    today: todayIso,
+    days: windowDays,
+    dates,
+    units,
+    dailyUtilization,
+    summary: {
+      totalUnits,
+      bookedUnitDays,
+      maintenanceUnitDays,
+      maintenanceBlockCount,
+      capacityUnitDays,
+      windowUtilizationPct: capacityUnitDays > 0 ? Math.round((bookedUnitDays / capacityUnitDays) * 100) : 0,
+      peakDailyBooked,
+      peakDailyUtilizationPct: totalUnits > 0 ? Math.round((peakDailyBooked / totalUnits) * 100) : 0,
+      activeBookingsCount,
+      pendingBookingsCount,
+      totalBookingsCount: bookingList.length,
+    },
+  });
+});
+
+// --- Fleet Maintenance & Inspection Logs API ---
+
+app.get('/api/fleet/units/:id/maintenance', requireAuth, (req, res) => {
+  const item = db.plantItems.find((i) => i.id === Number(req.params.id));
+  if (!item) return res.status(404).json({ error: 'Unit not found' });
+  const clerk = isClerk(req.user);
+  const logs = getMaintenanceLogsForItem(item.id).map((l) => sanitizeMaintenanceLog(l, clerk));
+  const totalCost = clerk ? logs.reduce((s, l) => s + (Number(l.cost) || 0), 0) : null;
+  const openCount = logs.filter((l) => l.status !== 'COMPLETED').length;
+  const lastInspection = logs.find((l) => l.status === 'COMPLETED') || logs[0] || null;
+  res.json({
+    unit: toItemDTO(item, req.user),
+    logs,
+    summary: {
+      totalLogs: logs.length,
+      openCount,
+      totalCost,
+      lastInspectionDate: lastInspection ? lastInspection.performedAt : null,
+    },
+  });
+});
+
+app.post('/api/fleet/units/:id/maintenance', requireAuth, requireClerk, (req, res) => {
+  const item = db.plantItems.find((i) => i.id === Number(req.params.id));
+  if (!item) return res.status(404).json({ error: 'Unit not found' });
+
+  const body = req.body || {};
+  const type = VALID_MAINTENANCE_TYPES.has(body.type) ? body.type : 'INSPECTION';
+  const title = cleanText(body.title, 120);
+  if (!title) {
+    return res.status(400).json({ error: 'Enter a concise title for this inspection or service record.' });
+  }
+  const conditionAfter = VALID_CONDITIONS.has(body.conditionAfter) ? body.conditionAfter : 'SERVICEABLE';
+  const status = VALID_MAINTENANCE_STATUSES.has(body.status) ? body.status : 'OPEN';
+  const performedAt = isValidIsoDate(body.performedAt) ? body.performedAt : isoOffsetDays(0);
+  const blockStartDate = body.blockStartDate ? cleanText(body.blockStartDate, 10) : '';
+  const blockEndDate = body.blockEndDate ? cleanText(body.blockEndDate, 10) : '';
+
+  if ((blockStartDate && !blockEndDate) || (!blockStartDate && blockEndDate)) {
+    return res.status(400).json({ error: 'Provide both blockout start and end dates, or leave both blank.' });
+  }
+  if (blockStartDate && blockEndDate) {
+    if (!isValidIsoDate(blockStartDate) || !isValidIsoDate(blockEndDate)) {
+      return res.status(400).json({ error: 'Enter valid YYYY-MM-DD schedule blockout dates.' });
+    }
+    if (blockEndDate < blockStartDate) {
+      return res.status(400).json({ error: 'Blockout end date must be on or after the start date.' });
+    }
+    if (status !== 'COMPLETED') {
+      const itemResIds = new Set(db.reservations.filter((r) => r.plantItemId === item.id).map((r) => r.id));
+      const conflictPo = db.purchaseOrders.find(
+        (po) =>
+          (po.status === 'OPEN' || po.status === 'PENDING' || po.status === 'PENDING_EXTENSION') &&
+          po.reservationIds.some((rid) => itemResIds.has(rid)) &&
+          datesOverlap(po.rentalPeriod.startDate, po.rentalPeriod.endDate, blockStartDate, blockEndDate)
+      );
+      if (conflictPo) {
+        return res.status(409).json({
+          error: `Blockout overlaps PO-${conflictPo.id} (${conflictPo.rentalPeriod.startDate} to ${conflictPo.rentalPeriod.endDate}). Adjust dates or resolve the order first.`,
+        });
+      }
+    }
+  }
+
+  const rawHours = Number(body.meterHours);
+  const meterHours = Number.isFinite(rawHours) && rawHours >= 0 ? Math.round(rawHours) : (item.meterHours || 0);
+  const rawCost = Number(body.cost);
+  const cost = Number.isFinite(rawCost) && rawCost >= 0 ? Math.round(rawCost * 100) / 100 : 0;
+  const checklist = Array.isArray(body.checklist)
+    ? body.checklist
+        .slice(0, 12)
+        .map((c) => ({
+          item: cleanText(c && c.item, 100),
+          result: ['PASS', 'FLAG', 'NA'].includes(c && c.result) ? c.result : 'PASS',
+        }))
+        .filter((c) => c.item)
+    : [];
+
+  const log = {
+    id: db.counters.maintenance++,
+    plantItemId: item.id,
+    type,
+    title,
+    conditionAfter,
+    status,
+    performedAt,
+    blockStartDate,
+    blockEndDate,
+    meterHours,
+    cost,
+    technician: cleanText(body.technician, 80) || req.user.displayName,
+    checklist,
+    notes: cleanText(body.notes, 400),
+    createdBy: req.user.username,
+    createdAt: isoOffsetDays(0),
+    resolvedAt: status === 'COMPLETED' ? isoOffsetDays(0) : null,
+  };
+
+  if (!Array.isArray(db.maintenanceLogs)) db.maintenanceLogs = [];
+  db.maintenanceLogs.push(log);
+  if (meterHours > (item.meterHours || 0)) {
+    item.meterHours = meterHours;
+  }
+  recomputeItemCondition(item.id);
+  saveDb();
+
+  res.status(201).json({
+    log: sanitizeMaintenanceLog(log, true),
+    unit: toItemDTO(item, req.user),
+  });
+});
+
+app.patch('/api/fleet/maintenance/:logId', requireAuth, requireClerk, (req, res) => {
+  const log = (db.maintenanceLogs || []).find((l) => l.id === Number(req.params.logId));
+  if (!log) return res.status(404).json({ error: 'Maintenance record not found' });
+  const item = db.plantItems.find((i) => i.id === log.plantItemId);
+  if (!item) return res.status(404).json({ error: 'Unit not found' });
+
+  const body = req.body || {};
+  if (typeof body.title === 'string' && body.title.trim()) {
+    log.title = cleanText(body.title, 120);
+  }
+  if (VALID_MAINTENANCE_TYPES.has(body.type)) {
+    log.type = body.type;
+  }
+  if (VALID_CONDITIONS.has(body.conditionAfter)) {
+    log.conditionAfter = body.conditionAfter;
+  }
+  if (VALID_MAINTENANCE_STATUSES.has(body.status)) {
+    log.status = body.status;
+    if (body.status === 'COMPLETED') {
+      log.resolvedAt = isoOffsetDays(0);
+    } else {
+      log.resolvedAt = null;
+    }
+  }
+  if (typeof body.notes === 'string') {
+    log.notes = cleanText(body.notes, 400);
+  }
+  if (typeof body.technician === 'string') {
+    log.technician = cleanText(body.technician, 80);
+  }
+  if (body.cost !== undefined) {
+    const c = Number(body.cost);
+    if (Number.isFinite(c) && c >= 0) log.cost = Math.round(c * 100) / 100;
+  }
+  if (body.meterHours !== undefined) {
+    const mh = Number(body.meterHours);
+    if (Number.isFinite(mh) && mh >= 0) {
+      log.meterHours = Math.round(mh);
+      if (log.meterHours > (item.meterHours || 0)) item.meterHours = log.meterHours;
+    }
+  }
+  if (body.blockStartDate !== undefined || body.blockEndDate !== undefined) {
+    const bs = cleanText(body.blockStartDate || '', 10);
+    const be = cleanText(body.blockEndDate || '', 10);
+    if ((bs && !be) || (!bs && be)) {
+      return res.status(400).json({ error: 'Provide both blockout start and end dates, or leave both blank.' });
+    }
+    if (bs && be) {
+      if (!isValidIsoDate(bs) || !isValidIsoDate(be) || be < bs) {
+        return res.status(400).json({ error: 'Invalid schedule blockout date range.' });
+      }
+      if (log.status !== 'COMPLETED') {
+        const itemResIds = new Set(db.reservations.filter((r) => r.plantItemId === item.id).map((r) => r.id));
+        const conflictPo = db.purchaseOrders.find(
+          (po) =>
+            (po.status === 'OPEN' || po.status === 'PENDING' || po.status === 'PENDING_EXTENSION') &&
+            po.reservationIds.some((rid) => itemResIds.has(rid)) &&
+            datesOverlap(po.rentalPeriod.startDate, po.rentalPeriod.endDate, bs, be)
+        );
+        if (conflictPo) {
+          return res.status(409).json({
+            error: `Blockout overlaps PO-${conflictPo.id} (${conflictPo.rentalPeriod.startDate} to ${conflictPo.rentalPeriod.endDate}).`,
+          });
+        }
+      }
+    }
+    log.blockStartDate = bs;
+    log.blockEndDate = be;
+  }
+  if (Array.isArray(body.checklist)) {
+    log.checklist = body.checklist
+      .slice(0, 12)
+      .map((c) => ({
+        item: cleanText(c && c.item, 100),
+        result: ['PASS', 'FLAG', 'NA'].includes(c && c.result) ? c.result : 'PASS',
+      }))
+      .filter((c) => c.item);
+  }
+
+  recomputeItemCondition(item.id);
+  saveDb();
+
+  res.json({
+    log: sanitizeMaintenanceLog(log, true),
+    unit: toItemDTO(item, req.user),
+  });
+});
+
+app.delete('/api/fleet/maintenance/:logId', requireAuth, requireClerk, (req, res) => {
+  const idx = (db.maintenanceLogs || []).findIndex((l) => l.id === Number(req.params.logId));
+  if (idx === -1) return res.status(404).json({ error: 'Maintenance record not found' });
+  const [removed] = db.maintenanceLogs.splice(idx, 1);
+  recomputeItemCondition(removed.plantItemId);
+  saveDb();
+  const item = db.plantItems.find((i) => i.id === removed.plantItemId);
+  res.json({
+    ok: true,
+    unit: item ? toItemDTO(item, req.user) : null,
   });
 });
 
@@ -933,6 +1743,11 @@ app.get('/api/sales/plants/listing', requireAuth, (req, res) => {
 app.post('/api/sales/plants/dispatch/:id', requireAuth, requireClerk, (req, res) => {
   const item = db.plantItems.find((i) => i.id === Number(req.params.id));
   if (!item) return res.status(404).json({ error: 'Plant item not found' });
+  if (item.equipmentCondition === 'IN_MAINTENANCE' || item.equipmentCondition === 'OUT_OF_SERVICE') {
+    return res.status(409).json({
+      error: `Cannot dispatch ${item.serialNumber} while marked ${item.equipmentCondition.toLowerCase().replace(/_/g, ' ')}. Complete service inspection first.`,
+    });
+  }
   if (item.location === 'IN_STORE' || item.location === 'RETURNED' || !item.location) {
     item.location = 'DISPATCHED';
     saveDb();

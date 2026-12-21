@@ -20,8 +20,18 @@ const STATUS_LABELS = {
   DISPATCHED: 'Dispatched',
   RETURNED: 'Returned',
   SERVICEABLE: 'Serviceable',
+  NEEDS_INSPECTION: 'Needs inspection',
+  IN_MAINTENANCE: 'In maintenance',
+  OUT_OF_SERVICE: 'Out of service',
+  MAINTENANCE: 'Maintenance',
+  INSPECTION: 'Inspection',
+  PREVENTIVE_SERVICE: 'Preventive service',
+  REPAIR: 'Repair',
+  DAMAGE_REPORT: 'Damage report',
+  SCHEDULED: 'Scheduled',
   PAID: 'Paid',
-  UNPAID: 'Awaiting payment'
+  UNPAID: 'Awaiting payment',
+  RESERVED: 'Reserved'
 }
 
 export function statusLabel(code) {

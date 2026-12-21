@@ -11,8 +11,38 @@ const user = Vue.observable({
   authenticated: false
 })
 
+let restorePromise = null
+
 export default {
   state: user,
+  restoreSession: function () {
+    if (user.authenticated) return Promise.resolve(true)
+    if (restorePromise) return restorePromise
+    restorePromise = HTTP({})
+      .get('auth/session')
+      .then((response) => {
+        const data = response.data
+        if (!data || !data.authenticated) {
+          user.authenticated = false
+          return false
+        }
+        user.username = data.username
+        user.displayName = data.displayName || data.username
+        user.title = data.title || ''
+        user.company = data.company || ''
+        user.roles = Array.isArray(data.roles) ? data.roles : []
+        user.authenticated = true
+        return true
+      })
+      .catch(() => {
+        user.authenticated = false
+        return false
+      })
+      .finally(() => {
+        restorePromise = null
+      })
+    return restorePromise
+  },
   login: function (username, password) {
     return HTTP({})
       .post('auth/login', { username, password })
@@ -30,9 +60,7 @@ export default {
       })
   },
   logout: function () {
-    if (user.token) {
-      HTTP().post('auth/logout').catch(() => {})
-    }
+    HTTP().post('auth/logout').catch(() => {})
     ClearHeader()
     user.token = ''
     user.roles = []

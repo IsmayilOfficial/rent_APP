@@ -110,6 +110,20 @@ export default {
     }
   },
   mounted() {
+    const q = this.$route.query || {}
+    const isIso = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+    const hasDates = isIso(q.startDate) && isIso(q.endDate) && q.endDate >= q.startDate
+    if (hasDates || q.name) {
+      this.query = {
+        name: typeof q.name === 'string' ? q.name : '',
+        startDate: hasDates ? q.startDate : this.query.startDate,
+        endDate: hasDates ? q.endDate : this.query.endDate
+      }
+      this.order.rentalPeriod.startDate = this.query.startDate
+      this.order.rentalPeriod.endDate = this.query.endDate
+      this.handleCatalogQuery(this.query, hasDates)
+      return
+    }
     // Load initial available catalog automatically for immediate exploration
     this.handleCatalogQuery(this.query, false)
   },

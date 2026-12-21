@@ -5,6 +5,7 @@ let authHeaders = {}
 export const HTTP = (otherHeader) => {
   return axios.create({
     baseURL: '/api/',
+    withCredentials: true,
     headers: otherHeader || authHeaders
   })
 }
