@@ -642,27 +642,93 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
   const inStoreUnits = db.plantItems.filter((i) => i.location === 'IN_STORE').length;
   const returnedUnits = db.plantItems.filter((i) => i.location === 'RETURNED').length;
   const utilizationRate = totalUnits > 0 ? Math.round((dispatchedUnits / totalUnits) * 100) : 0;
+  const availabilityRate = totalUnits > 0 ? Math.round((inStoreUnits / totalUnits) * 100) : 0;
 
   const activeValue = activeOrders.reduce((sum, po) => sum + po.total, 0);
+  const pendingValue = [...pendingApprovals, ...pendingExtensions].reduce((sum, po) => sum + po.total, 0);
   const invoicedValue = invoicedOrders.reduce((sum, po) => sum + po.total, 0);
   const collectedValue = closedOrders.reduce((sum, po) => sum + po.total, 0);
+  const totalPipelineValue = activeValue + pendingValue + invoicedValue;
+  const activeSitesCount = new Set(activeOrders.map((po) => (po.siteAddress || '').trim()).filter(Boolean)).size;
   const totalSpend = visibleOrders
     .filter((po) => po.status !== 'CLOSED' || po.remittanceId)
     .reduce((sum, po) => sum + po.total, 0);
 
   const fleetBreakdown = db.plantEntries.map((entry) => {
     const items = db.plantItems.filter((i) => i.plantInfoId === entry.id);
+    const total = items.length;
+    const dispatched = items.filter((i) => i.location === 'DISPATCHED').length;
+    const returned = items.filter((i) => i.location === 'RETURNED').length;
+    const inStore = items.filter((i) => i.location === 'IN_STORE').length;
     return {
       id: entry.id,
       name: entry.name,
+      category: entry.category || 'Equipment',
       description: entry.description,
       price: entry.price,
-      total: items.length,
-      inStore: items.filter((i) => i.location === 'IN_STORE').length,
-      dispatched: items.filter((i) => i.location === 'DISPATCHED').length,
-      returned: items.filter((i) => i.location === 'RETURNED').length,
+      total,
+      inStore,
+      dispatched,
+      returned,
+      utilizationPct: total > 0 ? Math.round((dispatched / total) * 100) : 0,
     };
   });
+
+  const categoryMap = new Map();
+  fleetBreakdown.forEach((entry) => {
+    const cat = entry.category || 'Equipment';
+    const current = categoryMap.get(cat) || {
+      category: cat,
+      total: 0,
+      dispatched: 0,
+      returned: 0,
+      inStore: 0,
+    };
+    current.total += entry.total;
+    current.dispatched += entry.dispatched;
+    current.returned += entry.returned;
+    current.inStore += entry.inStore;
+    categoryMap.set(cat, current);
+  });
+  const categoryUtilization = Array.from(categoryMap.values()).map((c) => ({
+    ...c,
+    utilizationPct: c.total > 0 ? Math.round((c.dispatched / c.total) * 100) : 0,
+  }));
+
+  const statusOrder = ['PENDING', 'PENDING_EXTENSION', 'OPEN', 'REJECT_EXTENSION', 'INVOICED', 'CLOSED'];
+  const totalOrdersCount = visibleOrders.length;
+  const statusDistribution = statusOrder
+    .map((code) => {
+      const count = visibleOrders.filter((po) => po.status === code).length;
+      return {
+        status: code,
+        count,
+        pct: totalOrdersCount > 0 ? Math.round((count / totalOrdersCount) * 100) : 0,
+      };
+    })
+    .filter((s) => s.count > 0);
+
+  const todayIso = isoOffsetDays(0);
+  const activeSchedule = [...activeOrders, ...pendingExtensions]
+    .sort((a, b) => a.rentalPeriod.endDate.localeCompare(b.rentalPeriod.endDate))
+    .slice(0, 6)
+    .map((po) => {
+      const totalDays = computeDays(po.rentalPeriod.startDate, po.rentalPeriod.endDate);
+      const startMs = new Date(`${po.rentalPeriod.startDate}T00:00:00Z`).getTime();
+      const endMs = new Date(`${po.rentalPeriod.endDate}T00:00:00Z`).getTime();
+      const todayMs = new Date(`${todayIso}T00:00:00Z`).getTime();
+      let progressPct = 0;
+      if (endMs > startMs) {
+        progressPct = Math.max(0, Math.min(100, Math.round(((todayMs - startMs) / (endMs - startMs)) * 100)));
+      }
+      const daysRemaining = Math.round((endMs - todayMs) / (1000 * 60 * 60 * 24));
+      return {
+        ...toOrderDTO(po, req.user, false),
+        totalDays,
+        progressPct,
+        daysRemaining,
+      };
+    });
 
   const actionQueue = [];
   if (clerk) {
@@ -684,6 +750,116 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     });
   }
 
+  // --- Historical Trend Series (derived from persisted orders, invoices, and remittances) ---
+  const requestedDays = parseInt(req.query.days, 10);
+  const trendDays = [7, 14, 30].includes(requestedDays) ? requestedDays : 14;
+  const labelFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+  const addDaysIso = (isoDate, delta) => {
+    const dt = new Date(`${isoDate}T00:00:00Z`);
+    dt.setUTCDate(dt.getUTCDate() + delta);
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const trendSeries = [];
+  for (let i = trendDays - 1; i >= 0; i -= 1) {
+    const dayIso = addDaysIso(todayIso, -i);
+    const label = labelFormatter.format(new Date(`${dayIso}T00:00:00Z`));
+    const isToday = i === 0;
+
+    // Orders whose rental window overlaps this day (fleet-wide for utilization, scoped for user active volume)
+    const activeFleetOnDay = db.purchaseOrders.filter((po) => {
+      if (po.status === 'PENDING') return false;
+      const start = po.rentalPeriod && po.rentalPeriod.startDate;
+      const end = po.rentalPeriod && po.rentalPeriod.endDate;
+      return start && end && start <= dayIso && dayIso <= end;
+    });
+
+    const activeUserOnDay = visibleOrders.filter((po) => {
+      if (po.status === 'PENDING') return false;
+      const start = po.rentalPeriod && po.rentalPeriod.startDate;
+      const end = po.rentalPeriod && po.rentalPeriod.endDate;
+      return start && end && start <= dayIso && dayIso <= end;
+    });
+
+    const fleetUnitsOnDay = activeFleetOnDay.reduce(
+      (sum, po) => sum + (po.reservationIds && po.reservationIds.length > 0 ? po.reservationIds.length : 1),
+      0
+    );
+
+    const utilizationOnDay = isToday
+      ? utilizationRate
+      : totalUnits > 0
+        ? Math.min(100, Math.round((fleetUnitsOnDay / totalUnits) * 100))
+        : 0;
+
+    const activeRentalsOnDay = isToday ? activeOrders.length : activeUserOnDay.length;
+    const activeValueOnDay = isToday
+      ? activeValue
+      : activeUserOnDay.reduce((sum, po) => sum + po.total, 0);
+
+    // Pending approvals / extension reviews active on this day
+    const pendingOnDay = isToday
+      ? pendingApprovals.length + pendingExtensions.length
+      : visibleOrders.filter((po) => {
+          if (po.status === 'PENDING') {
+            return (po.createdAt || '') <= dayIso;
+          }
+          if (po.status === 'PENDING_EXTENSION') {
+            const ext = db.extensions.find((e) => e.id === po.extensionId);
+            if (ext && ext.requestedAt && ext.requestedAt <= dayIso) return true;
+            return false;
+          }
+          // Count previously created orders that were still before their rental start
+          const start = po.rentalPeriod && po.rentalPeriod.startDate;
+          return po.createdAt && start && po.createdAt <= dayIso && dayIso < start;
+        }).length;
+
+    // Cumulative collected revenue (clerk: all remittances; engineer: own paid orders)
+    const collectedOnDay = db.remittances
+      .filter((rem) => {
+        if (!rem.paidAt || rem.paidAt > dayIso) return false;
+        if (clerk) return true;
+        return visibleOrders.some((po) => po.id === rem.poId);
+      })
+      .reduce((sum, rem) => sum + (rem.amount || 0), 0);
+
+    // Outstanding invoiced balance on this day (invoices issued on/before day and not yet paid)
+    const awaitingOnDay = isToday
+      ? invoicedValue
+      : db.invoices
+          .filter((inv) => {
+            if (!inv.issuedAt || inv.issuedAt > dayIso) return false;
+            const orderMatch = visibleOrders.some((po) => po.id === inv.poId);
+            if (!orderMatch) return false;
+            const rem = db.remittances.find((r) => r.poId === inv.poId);
+            if (rem && rem.paidAt && rem.paidAt <= dayIso) return false;
+            return true;
+          })
+          .reduce((sum, inv) => sum + (inv.total || 0), 0);
+
+    trendSeries.push({
+      date: dayIso,
+      label,
+      utilizationRate: utilizationOnDay,
+      activeRentals: activeRentalsOnDay,
+      activeValue: activeValueOnDay,
+      pendingApprovals: pendingOnDay,
+      collectedRevenue: collectedOnDay,
+      awaitingPayment: awaitingOnDay,
+    });
+  }
+
+  const firstPoint = trendSeries[0] || {};
+  const lastPoint = trendSeries[trendSeries.length - 1] || {};
+  const trendDeltas = {
+    utilizationRate: (lastPoint.utilizationRate || 0) - (firstPoint.utilizationRate || 0),
+    activeRentals: (lastPoint.activeRentals || 0) - (firstPoint.activeRentals || 0),
+    pendingApprovals: (lastPoint.pendingApprovals || 0) - (firstPoint.pendingApprovals || 0),
+    collectedRevenue: (lastPoint.collectedRevenue || 0) - (firstPoint.collectedRevenue || 0),
+    awaitingPayment: (lastPoint.awaitingPayment || 0) - (firstPoint.awaitingPayment || 0),
+  };
+
   const recentOrders = [...visibleOrders]
     .sort((a, b) => b.id - a.id)
     .slice(0, 6)
@@ -696,29 +872,49 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
           pendingCount: pendingApprovals.length + pendingExtensions.length,
           pendingOrders: pendingApprovals.length,
           pendingExtensions: pendingExtensions.length,
+          pendingValue,
           activeRentals: activeOrders.length,
+          activeSitesCount,
           readyToInvoice: readyToInvoice.length,
           dispatchedUnits,
           inStoreUnits,
           returnedUnits,
           totalUnits,
           utilizationRate,
+          availabilityRate,
           activeValue,
           invoicedValue,
           collectedValue,
+          totalPipelineValue,
+          totalOrdersCount,
         }
       : {
           pendingRequests: pendingApprovals.length,
+          pendingCount: pendingApprovals.length + pendingExtensions.length,
           activeRentals: activeOrders.length,
+          activeSitesCount,
           openExtensions: pendingExtensions.length,
           awaitingPayment: invoicedOrders.length,
           invoicedValue,
           totalSpend,
           availableEquipment: inStoreUnits,
+          dispatchedUnits,
+          returnedUnits,
+          utilizationRate,
+          availabilityRate,
           totalUnits,
+          totalOrdersCount,
         },
+    trends: {
+      days: trendDays,
+      series: trendSeries,
+      deltas: trendDeltas,
+    },
     actionQueue,
     fleetBreakdown,
+    categoryUtilization,
+    statusDistribution,
+    activeSchedule,
     recentOrders,
   });
 });
