@@ -1,0 +1,50 @@
+export function formatCurrency(value) {
+  const num = Number(value)
+  if (Number.isNaN(num)) return '€0'
+  return new Intl.NumberFormat('en-IE', {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: num % 1 === 0 ? 0 : 2
+  }).format(num)
+}
+
+const STATUS_LABELS = {
+  PENDING: 'Pending approval',
+  OPEN: 'Open',
+  PENDING_EXTENSION: 'Extension pending',
+  REJECT_EXTENSION: 'Extension declined',
+  INVOICED: 'Invoiced',
+  CLOSED: 'Closed',
+  REJECTED: 'Rejected',
+  IN_STORE: 'In store',
+  DISPATCHED: 'Dispatched',
+  RETURNED: 'Returned',
+  SERVICEABLE: 'Serviceable',
+  PAID: 'Paid',
+  UNPAID: 'Awaiting payment'
+}
+
+export function statusLabel(code) {
+  if (!code) return 'Unknown'
+  return STATUS_LABELS[code] || code
+}
+
+export function statusClass(code) {
+  if (!code) return 'status-text'
+  return `status-text status-${String(code).toLowerCase()}`
+}
+
+export function computeDays(startDate, endDate) {
+  if (!startDate || !endDate) return 0
+  const start = new Date(startDate)
+  const end = new Date(endDate)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0
+  const diff = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+  return diff > 0 ? diff : 1
+}
+
+export function todayIsoOffset(days = 0) {
+  const d = new Date()
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}

@@ -1,79 +1,76 @@
 import Vue from 'vue'
 import Router from 'vue-router'
-import Home from './views/Home.vue'
+import DashboardView from './views/DashboardView.vue'
+import NewOrderView from './views/NewOrderView.vue'
+import About from './views/About.vue'
+import PlantListing from './views/PlantListing.vue'
 import Login from './components/auth/Login.vue'
 import auth from './components/auth/auth.js'
 
 Vue.use(Router)
 
+function requireAuth(_to, _from, next) {
+  if (!auth.authenticated()) {
+    next({ path: '/login' })
+  } else {
+    next()
+  }
+}
+
 export default new Router({
-  routes: [{
+  routes: [
+    {
       path: '/',
-      name: 'home',
-      component: Home,
-      beforeEnter: (_to, _from, next) => {
-        if (!auth.authenticated()) {
-          next({
-            path: '/login'
-          })
-        } else {
-          next()
-        }
-      }
+      name: 'overview',
+      component: DashboardView,
+      meta: { title: 'Overview' },
+      beforeEnter: requireAuth
+    },
+    {
+      path: '/orders/new',
+      name: 'new-order',
+      component: NewOrderView,
+      meta: { title: 'New Order' },
+      beforeEnter: requireAuth
     },
     {
       path: '/plantorder',
-      name: 'about',
-      // route level code-splitting
-      // this generates a separate chunk (about.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: function () {
-        return import( /* webpackChunkName: "about" */ './views/About.vue')
-      },
-      beforeEnter: (_to, _from, next) => {
-        if (!auth.authenticated()) {
-          next({
-            path: '/login'
-          })
-        } else {
-          next()
-        }
-      }
+      name: 'orders',
+      component: About,
+      meta: { title: 'Orders' },
+      beforeEnter: requireAuth
     },
     {
       path: '/plantlisting',
-      name: 'plants',
-      // route level code-splitting
-      // this generates a separate chunk (about.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: function () {
-        return import( /* webpackChunkName: "about" */ './views/PlantListing.vue')
-      },
-      beforeEnter: (_to, _from, next) => {
-        if (!auth.authenticated()) {
-          next({
-            path: '/login'
-          })
-        } else {
-          next()
-        }
-      }
+      name: 'fleet',
+      component: PlantListing,
+      meta: { title: 'Equipment Fleet' },
+      beforeEnter: requireAuth
     },
     {
       path: '/login',
       name: 'login',
-      component: Login
+      component: Login,
+      meta: { title: 'Sign In', public: true },
+      beforeEnter: (_to, _from, next) => {
+        if (auth.authenticated()) {
+          next({ path: '/' })
+        } else {
+          next()
+        }
+      }
     },
     {
       path: '/logout',
       name: 'logout',
-      component: Login,
       beforeEnter: (_to, _from, next) => {
         auth.logout()
-        next({
-          path: '/login'
-        })
+        next({ path: '/login' })
       }
+    },
+    {
+      path: '*',
+      redirect: '/'
     }
   ]
 })

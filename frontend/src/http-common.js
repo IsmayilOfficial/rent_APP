@@ -1,19 +1,18 @@
-import axios from 'axios';
+import axios from 'axios'
 
-let username = '';
-let headers = {};
+let authHeaders = {}
 
 export const HTTP = (otherHeader) => {
-    return axios.create({
-        baseURL: '/api/',
-        headers: otherHeader || headers
-    })
+  return axios.create({
+    baseURL: '/api/',
+    headers: otherHeader || authHeaders
+  })
 }
 
 export const SetHeader = (param) => {
-    headers = param
+  authHeaders = param || {}
 }
 
-export const SetUser = (param) => {
-    username = param
+export const ClearHeader = () => {
+  authHeaders = {}
 }

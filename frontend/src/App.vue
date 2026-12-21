@@ -1,132 +1,200 @@
 <template>
-  <div id="app">
-    <nav class="navbar" role="navigation" aria-label="main navigation">
-      <div class="navbar-brand">
-        <a class="navbar-item" href="#">
-          <h1
-            style="font-size: 28px;
-    background: green;
-    color: #fff;
-    border-radius: 10px;"
-          >RentIt</h1>
-        </a>
-
-        <a
-          role="button"
-          class="navbar-burger burger"
-          aria-label="menu"
-          aria-expanded="false"
-          data-target="navbarBasicExample"
-        >
-          <span aria-hidden="true"></span>
-          <span aria-hidden="true"></span>
-          <span aria-hidden="true"></span>
-        </a>
+  <div>
+    <!-- Toast notifications -->
+    <div class="toast-stack" role="status" aria-live="polite">
+      <div
+        v-for="item in notifications"
+        :key="item.id"
+        class="toast"
+        :class="{ 'is-error': item.type === 'error', 'is-success': item.type === 'success' }"
+      >
+        <span>{{ item.message }}</span>
+        <button class="toast-close" type="button" aria-label="Dismiss" @click="dismiss(item.id)">&times;</button>
       </div>
+    </div>
 
-      <div id="navbarBasicExample" class="navbar-menu">
-        <div class="navbar-start">
-          <a class="navbar-item">
-            <router-link to="/">Home</router-link>
-          </a>
+    <!-- Full-screen public route (Login) -->
+    <router-view v-if="isPublicRoute" />
 
-          <a v-if="checkRoles('ROLE_CLERK')" class="navbar-item">
-            <router-link to="/plantorder">PlantOrder</router-link>
-          </a>
+    <!-- Authenticated Workspace Shell -->
+    <div v-else class="app-shell">
+      <div
+        class="mobile-overlay"
+        :class="{ 'is-open': sidebarOpen }"
+        @click="sidebarOpen = false"
+      ></div>
 
-          <a v-if="checkRoles('ROLE_CLERK')" class="navbar-item">
-            <router-link to="/plantlisting">Plants</router-link>
-          </a>
-
-          <div v-if="checkRoles('ROLE_CLERK')" class="navbar-item has-dropdown is-hoverable">
-            <a class="navbar-link">More</a>
-
-            <div class="navbar-dropdown">
-              <a class="navbar-item">About</a>
-              <a class="navbar-item">Jobs</a>
-              <a class="navbar-item">Contact</a>
-              <hr class="navbar-divider">
-              <a class="navbar-item">Report an issue</a>
-            </div>
-          </div>
+      <aside class="sidebar" :class="{ 'is-open': sidebarOpen }" aria-label="Primary navigation">
+        <div class="sidebar-brand">
+          <router-link to="/" class="brand-mark" @click.native="sidebarOpen = false">
+            <span class="brand-accent-square" aria-hidden="true"></span>
+            <span>RentIt</span>
+          </router-link>
         </div>
 
-        <div class="navbar-end">
-          <div class="navbar-item">
-            <a v-if="!authenticated()" class="button is-light">
-              <router-link to="/login">login</router-link>
-            </a>
+        <nav class="sidebar-nav">
+          <router-link
+            to="/"
+            exact
+            class="nav-link"
+            :class="{ 'is-active': $route.path === '/' }"
+            @click.native="sidebarOpen = false"
+          >
+            <span class="nav-link-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              </svg>
+              <span>Overview</span>
+            </span>
+          </router-link>
 
-            <div v-if="authenticated()" class="navbar-item has-dropdown is-hoverable">
-              <a class="navbar-link">Hello {{userName()}}</a>
+          <router-link
+            to="/orders/new"
+            class="nav-link"
+            :class="{ 'is-active': $route.path === '/orders/new' }"
+            @click.native="sidebarOpen = false"
+          >
+            <span class="nav-link-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="12" y1="8" x2="12" y2="16"></line>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+              </svg>
+              <span>New Order</span>
+            </span>
+          </router-link>
 
-              <div class="navbar-dropdown">
-                <!-- <a class="navbar-item">Jobs</a> -->
-                <a class="navbar-item">
-                  <router-link to="/logout">Log Out</router-link>
-                </a>
-              </div>
+          <router-link
+            to="/plantorder"
+            class="nav-link"
+            :class="{ 'is-active': $route.path === '/plantorder' }"
+            @click.native="sidebarOpen = false"
+          >
+            <span class="nav-link-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                <line x1="9" y1="12" x2="15" y2="12"></line>
+                <line x1="9" y1="16" x2="13" y2="16"></line>
+              </svg>
+              <span>{{ isClerk ? 'Orders' : 'My Orders' }}</span>
+            </span>
+          </router-link>
+
+          <router-link
+            to="/plantlisting"
+            class="nav-link"
+            :class="{ 'is-active': $route.path === '/plantlisting' }"
+            @click.native="sidebarOpen = false"
+          >
+            <span class="nav-link-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
+                <path d="M15 18H9"></path>
+                <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"></path>
+                <circle cx="17" cy="18" r="2"></circle>
+                <circle cx="7" cy="18" r="2"></circle>
+              </svg>
+              <span>Fleet</span>
+            </span>
+          </router-link>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="account-summary">
+            <span class="account-name">{{ userName }}</span>
+            <span class="account-meta">{{ roleLabel }}</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-full" @click="handleLogout">
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <div class="main-area">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button
+              type="button"
+              class="menu-btn"
+              aria-label="Open menu"
+              @click="sidebarOpen = !sidebarOpen"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+              </svg>
+            </button>
+            <div class="breadcrumb">
+              <span class="breadcrumb-current">{{ pageTitle }}</span>
             </div>
           </div>
-        </div>
+
+          <router-link
+            v-if="$route.path !== '/orders/new'"
+            to="/orders/new"
+            class="btn btn-primary"
+          >
+            New order
+          </router-link>
+        </header>
+
+        <main class="page-content">
+          <router-view />
+        </main>
       </div>
-    </nav>
-    <router-view/>
+    </div>
   </div>
 </template>
 
-
 <script>
-import auth from "./components/auth/auth.js";
-//
+import auth from './components/auth/auth.js'
+import { notifyState, dismissNotification } from './utils/notify.js'
 
 export default {
-  name: "App",
-  components: {
-    // appHeader: Header
-  },
+  name: 'App',
   data() {
-    return {};
-  },
-  computed: {
-    user() {
-      return this.$store.getters.user;
-    },
-    userName() {
-      return auth.getUserName;
-    },
-    authenticated() {
-      return auth.authenticated;
-    },
-    checkRoles() {
-      return auth.hasAnyOf;
+    return {
+      sidebarOpen: false
     }
   },
-  created() {},
-  mounted() {},
-  methods: {}
-};
+  computed: {
+    isPublicRoute() {
+      return Boolean(this.$route.meta && this.$route.meta.public)
+    },
+    pageTitle() {
+      return (this.$route.meta && this.$route.meta.title) || 'RentIt'
+    },
+    userName() {
+      return auth.getUserName()
+    },
+    roleLabel() {
+      return auth.getRoleLabel()
+    },
+    isClerk() {
+      return auth.isClerk()
+    },
+    notifications() {
+      return notifyState.items
+    }
+  },
+  watch: {
+    $route() {
+      this.sidebarOpen = false
+    }
+  },
+  methods: {
+    handleLogout() {
+      auth.logout()
+      this.$router.push('/login')
+    },
+    dismiss(id) {
+      dismissNotification(id)
+    }
+  }
+}
 </script>
-
-
-<style>
-#app {
-  font-family: "Avenir", Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-align: center;
-  color: #2c3e50;
-}
-#nav {
-  padding: 30px;
-}
-
-#nav a {
-  font-weight: bold;
-  color: #2c3e50;
-}
-
-#nav a.router-link-exact-active {
-  color: #42b983;
-}
-</style>
