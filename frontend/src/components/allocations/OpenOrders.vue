@@ -67,9 +67,9 @@
           </thead>
           <tbody>
             <tr v-for="order in filteredOrders" :key="order.id">
-              <td class="mono cell-primary">
+              <td class="mono cell-primary nowrap">
                 PO-{{ order.id }}
-                <div class="cell-secondary" v-if="order.reservations && order.reservations.length">
+                <div class="cell-secondary nowrap" v-if="order.reservations && order.reservations.length">
                   {{ order.reservations.map(r => r.serialNumber).join(', ') }}
                 </div>
               </td>
@@ -186,28 +186,34 @@
       </div>
     </section>
 
-    <po-details-modal
-      v-if="selectedOrder"
-      :po="selectedOrder"
-      @close="selectedOrder = null"
-      @updated="onModalUpdated"
-      @request-extension="switchToExtension"
-      @request-payment="switchToPayment"
-    />
+    <transition name="modal">
+      <po-details-modal
+        v-if="selectedOrder"
+        :po="selectedOrder"
+        @close="selectedOrder = null"
+        @updated="onModalUpdated"
+        @request-extension="switchToExtension"
+        @request-payment="switchToPayment"
+      />
+    </transition>
 
-    <extension-modal
-      v-if="extensionOrder"
-      :order="extensionOrder"
-      @close="extensionOrder = null"
-      @updated="onModalUpdated"
-    />
+    <transition name="modal">
+      <extension-modal
+        v-if="extensionOrder"
+        :order="extensionOrder"
+        @close="extensionOrder = null"
+        @updated="onModalUpdated"
+      />
+    </transition>
 
-    <payment-modal
-      v-if="paymentOrder"
-      :order="paymentOrder"
-      @close="paymentOrder = null"
-      @updated="onModalUpdated"
-    />
+    <transition name="modal">
+      <payment-modal
+        v-if="paymentOrder"
+        :order="paymentOrder"
+        @close="paymentOrder = null"
+        @updated="onModalUpdated"
+      />
+    </transition>
   </div>
 </template>
 

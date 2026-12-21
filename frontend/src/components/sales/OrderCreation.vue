@@ -33,31 +33,36 @@
     </div>
 
     <div class="surface-body">
-      <catalog-query
-        v-show="activeStep === 0"
-        :loading="searching"
-        :initial-query="query"
-        @submitCatalogQuery="handleCatalogQuery"
-      />
+      <transition name="step" mode="out-in">
+        <catalog-query
+          v-if="activeStep === 0"
+          key="step-0"
+          :loading="searching"
+          :initial-query="query"
+          @submitCatalogQuery="handleCatalogQuery"
+        />
 
-      <query-result
-        v-show="activeStep === 1"
-        :plants="plants"
-        :start-date="order.rentalPeriod.startDate"
-        :end-date="order.rentalPeriod.endDate"
-        :days="rentalDays"
-        @selectPlant="handlePlantSelection"
-        @back="activeStep = 0"
-      />
+        <query-result
+          v-else-if="activeStep === 1"
+          key="step-1"
+          :plants="plants"
+          :start-date="order.rentalPeriod.startDate"
+          :end-date="order.rentalPeriod.endDate"
+          :days="rentalDays"
+          @selectPlant="handlePlantSelection"
+          @back="activeStep = 0"
+        />
 
-      <order-data
-        v-show="activeStep === 2"
-        :order="order"
-        :days="rentalDays"
-        :submitting="submitting"
-        @removePlant="handleRemovePlant"
-        @submitPurchaseOrder="handlePOCreation"
-      />
+        <order-data
+          v-else-if="activeStep === 2"
+          key="step-2"
+          :order="order"
+          :days="rentalDays"
+          :submitting="submitting"
+          @removePlant="handleRemovePlant"
+          @submitPurchaseOrder="handlePOCreation"
+        />
+      </transition>
     </div>
   </section>
 </template>

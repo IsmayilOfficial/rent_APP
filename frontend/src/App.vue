@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- Toast notifications -->
-    <div class="toast-stack" role="status" aria-live="polite">
+    <transition-group name="toast" tag="div" class="toast-stack" role="status" aria-live="polite">
       <div
         v-for="item in notifications"
         :key="item.id"
@@ -11,13 +11,14 @@
         <span>{{ item.message }}</span>
         <button class="toast-close" type="button" aria-label="Dismiss" @click="dismiss(item.id)">&times;</button>
       </div>
-    </div>
+    </transition-group>
 
     <!-- Full-screen public route (Login) -->
-    <router-view v-if="isPublicRoute" />
+    <transition name="page" mode="out-in">
+      <router-view v-if="isPublicRoute" key="public-view" />
 
-    <!-- Authenticated Workspace Shell -->
-    <div v-else class="app-shell">
+      <!-- Authenticated Workspace Shell -->
+      <div v-else key="workspace-shell" class="app-shell">
       <div
         class="mobile-overlay"
         :class="{ 'is-open': sidebarOpen }"
@@ -144,10 +145,13 @@
         </header>
 
         <main class="page-content">
-          <router-view />
+          <transition name="page" mode="out-in">
+            <router-view :key="$route.path" />
+          </transition>
         </main>
       </div>
     </div>
+    </transition>
   </div>
 </template>
 

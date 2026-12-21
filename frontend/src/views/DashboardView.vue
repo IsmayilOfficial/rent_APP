@@ -300,28 +300,34 @@
     </template>
 
     <!-- Modals -->
-    <po-details-modal
-      v-if="selectedOrder"
-      :po="selectedOrder"
-      @close="selectedOrder = null"
-      @updated="onModalUpdated"
-      @request-extension="switchToExtension"
-      @request-payment="switchToPayment"
-    />
+    <transition name="modal">
+      <po-details-modal
+        v-if="selectedOrder"
+        :po="selectedOrder"
+        @close="selectedOrder = null"
+        @updated="onModalUpdated"
+        @request-extension="switchToExtension"
+        @request-payment="switchToPayment"
+      />
+    </transition>
 
-    <extension-modal
-      v-if="extensionOrder"
-      :order="extensionOrder"
-      @close="extensionOrder = null"
-      @updated="onModalUpdated"
-    />
+    <transition name="modal">
+      <extension-modal
+        v-if="extensionOrder"
+        :order="extensionOrder"
+        @close="extensionOrder = null"
+        @updated="onModalUpdated"
+      />
+    </transition>
 
-    <payment-modal
-      v-if="paymentOrder"
-      :order="paymentOrder"
-      @close="paymentOrder = null"
-      @updated="onModalUpdated"
-    />
+    <transition name="modal">
+      <payment-modal
+        v-if="paymentOrder"
+        :order="paymentOrder"
+        @close="paymentOrder = null"
+        @updated="onModalUpdated"
+      />
+    </transition>
   </div>
 </template>
 
