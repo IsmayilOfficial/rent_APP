@@ -6,7 +6,7 @@
     "dev": "npm run build && node server.js",
     "build": "vite build",
     "start": "node server.js",
-    "lint": "node --check server.js",
+    "lint": "node --check server.js && find backend/src -name '*.js' -exec node --check {} +",
     "test:acceptance": "npm --prefix AcceptanceTest test"
   },
   "dependencies": {
