@@ -5,7 +5,7 @@ let headers = {};
 
 export const HTTP = (otherHeader) => {
     return axios.create({
-        baseURL: 'http://localhost:8090/api/',
+        baseURL: '/api/',
         headers: otherHeader || headers
     })
 }

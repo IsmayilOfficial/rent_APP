@@ -14,9 +14,7 @@
             <b-datepicker
                 placeholder="Click to select..."
                 icon="calendar-today"
-                v-model="query.endDate"
-                type=.modal-card-body
-                >
+                v-model="query.endDate">
             </b-datepicker>
         </b-field>
         <button 

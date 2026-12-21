@@ -1,13 +1,14 @@
+import Vue from 'vue';
 import {
   HTTP,
   SetHeader
 } from './../../http-common';
 
-let user = {
+const user = Vue.observable({
   roles: [],
   username: '',
   authenticated: false
-}
+})
 export default {
   login: function (context, username, password, redirect) {
     let token = btoa(username + ':' + password)
@@ -37,11 +38,9 @@ export default {
   },
   logout: function () {
     window.localStorage.removeItem('token-' + user.username)
-    user = {
-      roles: [],
-      username: '',
-      authenticated: false
-    }
+    user.roles = []
+    user.username = ''
+    user.authenticated = false
   },
   authenticated: function () {
     return user.authenticated

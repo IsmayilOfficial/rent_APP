@@ -1,0 +1,22 @@
+{
+  "name": "rentit-app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm run build && node server.js",
+    "build": "vite build",
+    "start": "node server.js",
+    "lint": "node --check server.js"
+  },
+  "dependencies": {
+    "axios": "^0.18.0",
+    "buefy": "^0.7.3",
+    "express": "^4.21.2",
+    "vue": "^2.7.16",
+    "vue-router": "^3.0.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue2": "^2.3.1",
+    "vite": "^5.4.11"
+  }
+}
