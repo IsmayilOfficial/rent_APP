@@ -11,7 +11,9 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 
 // Confined local JSON database path
-const DATA_DIR = path.resolve(__dirname, 'data');
+const DATA_DIR = process.env.RENTIT_DATA_DIR
+  ? path.resolve(process.env.RENTIT_DATA_DIR)
+  : path.resolve(__dirname, 'data');
 const DB_FILE = path.resolve(DATA_DIR, 'rentit-db.json');
 
 if (!DB_FILE.startsWith(DATA_DIR + path.sep)) {
