@@ -5,6 +5,7 @@ const {
   getMaintenanceLogsForItem,
   toOrderDTO,
 } = require('./domainService');
+const { buildBillingWorkspace } = require('./billingService');
 
 function buildDashboardPayload(db, user, requestedDays) {
   const clerk = isClerk(user);
@@ -397,6 +398,13 @@ function buildDashboardPayload(db, user, requestedDays) {
     .slice(0, 6)
     .map((po) => toOrderDTO(db, po, user, false));
 
+  const billingWorkspace = buildBillingWorkspace(db, user, {});
+  const billingSnapshot = {
+    summary: billingWorkspace.summary,
+    invoices: billingWorkspace.invoices.slice(0, 4),
+    readyOrdersCount: billingWorkspace.readyOrders.length,
+  };
+
   return {
     role: clerk ? 'CLERK' : 'SITE_ENGINEER',
     metrics: clerk
@@ -459,6 +467,7 @@ function buildDashboardPayload(db, user, requestedDays) {
     actionQueue,
     maintenanceAlerts,
     inspectionDeadlines,
+    billingSnapshot,
     fleetBreakdown,
     categoryUtilization,
     statusDistribution,

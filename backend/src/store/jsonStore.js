@@ -1,6 +1,7 @@
 const fs = require('fs');
 const { resolveDataPaths } = require('../config');
 const { buildDefaultMaintenanceLogs, buildSeedData } = require('./seedData');
+const { normalizeInvoiceRecord } = require('../services/billingService');
 
 class RentItStore {
   constructor(hashPasswordFn, env = process.env) {
@@ -48,6 +49,14 @@ class RentItStore {
             const maxId = parsed.maintenanceLogs.reduce((m, l) => Math.max(m, l.id || 0), 0);
             parsed.counters.maintenance = maxId + 1;
             migrated = true;
+          }
+
+          if (Array.isArray(parsed.invoices)) {
+            parsed.invoices.forEach((inv) => {
+              if (normalizeInvoiceRecord(inv, parsed)) {
+                migrated = true;
+              }
+            });
           }
 
           if (migrated) {

@@ -46,6 +46,7 @@ class RentItPage {
       Schedule: 'Fleet schedule',
       Fleet: 'Equipment fleet',
       Maintenance: 'Maintenance & inspections',
+      Billing: 'Billing & invoices',
     };
     await this.page.locator('aside.sidebar nav.sidebar-nav a.nav-link', { hasText: label }).click();
     const expectedHeading = headingMap[label];

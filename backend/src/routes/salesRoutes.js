@@ -8,6 +8,10 @@ const {
   toItemDTO,
   toOrderDTO,
 } = require('../services/domainService');
+const {
+  issueInvoiceForOrder,
+  recordRemittanceForOrder,
+} = require('../services/billingService');
 
 function createSalesRouter({ store, requireAuth, requireClerk }) {
   const router = express.Router();
@@ -295,20 +299,7 @@ function createSalesRouter({ store, requireAuth, requireClerk }) {
     const db = store.data;
     const orderId = parsePositiveInt(req.params.id, 'order id');
     const po = db.purchaseOrders.find((p) => p.id === orderId);
-    if (!po) return res.status(404).json({ error: 'Purchase order not found' });
-    if (po.status !== 'OPEN' && po.status !== 'REJECT_EXTENSION') {
-      return res.status(400).json({ error: 'Order is not eligible for invoicing' });
-    }
-    const invoice = {
-      id: db.counters.invoice++,
-      poId: po.id,
-      total: po.total,
-      issuedAt: isoOffsetDays(0),
-      status: 'UNPAID',
-    };
-    db.invoices.push(invoice);
-    po.invoiceId = invoice.id;
-    po.status = 'INVOICED';
+    issueInvoiceForOrder(db, po, req.body || {}, req.user);
     store.save();
     res.json(toOrderDTO(db, po, req.user, true));
   });
@@ -319,31 +310,7 @@ function createSalesRouter({ store, requireAuth, requireClerk }) {
     const po = db.purchaseOrders.find((p) => p.id === orderId);
     if (!po) return res.status(404).json({ error: 'Purchase order not found' });
     if (!canAccessOrder(req.user, po)) return res.status(403).json({ error: 'Forbidden' });
-    if (po.status !== 'INVOICED') {
-      return res.status(400).json({ error: 'Only invoiced orders accept payment remittance' });
-    }
-    const reference = cleanText(req.body && req.body.reference, 80);
-    const description = cleanText(req.body && req.body.description, 200);
-    const rem = {
-      id: db.counters.remittance++,
-      poId: po.id,
-      amount: po.total,
-      reference: reference || `PAY-${Date.now().toString().slice(-6)}`,
-      description: description || `Payment for PO-${po.id}`,
-      paidAt: isoOffsetDays(0),
-    };
-    db.remittances.push(rem);
-    po.remittanceId = rem.id;
-    const inv = db.invoices.find((i) => i.id === po.invoiceId);
-    if (inv) inv.status = 'PAID';
-    po.status = 'CLOSED';
-    po.reservationIds.forEach((rid) => {
-      const r = db.reservations.find((resv) => resv.id === rid);
-      if (r) {
-        const item = db.plantItems.find((i) => i.id === r.plantItemId);
-        if (item && item.location === 'RETURNED') item.location = 'IN_STORE';
-      }
-    });
+    recordRemittanceForOrder(db, po, req.body || {});
     store.save();
     res.json(toOrderDTO(db, po, req.user, true));
   });

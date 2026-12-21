@@ -86,6 +86,23 @@
           </router-link>
 
           <router-link
+            to="/invoices"
+            class="nav-link"
+            :class="{ 'is-active': $route.path === '/invoices' }"
+            @click.native="sidebarOpen = false"
+          >
+            <span class="nav-link-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
+                <line x1="8" y1="8" x2="16" y2="8"></line>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+                <line x1="8" y1="16" x2="12" y2="16"></line>
+              </svg>
+              <span>Billing</span>
+            </span>
+          </router-link>
+
+          <router-link
             to="/schedule"
             class="nav-link"
             :class="{ 'is-active': $route.path === '/schedule' }"

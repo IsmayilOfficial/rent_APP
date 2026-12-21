@@ -31,8 +31,25 @@ const STATUS_LABELS = {
   SCHEDULED: 'Scheduled',
   PAID: 'Paid',
   UNPAID: 'Awaiting payment',
+  OVERDUE: 'Overdue',
+  VOID: 'Void',
+  HIRE: 'Equipment hire',
+  DELIVERY: 'Delivery & haulage',
+  FUEL_CLEANING: 'Fuel & cleaning',
+  DAMAGE: 'Damage / repair',
+  DISCOUNT: 'Credit / discount',
+  OTHER: 'Other charge',
   RESERVED: 'Reserved'
 }
+
+export const INVOICE_LINE_CATEGORIES = [
+  { value: 'HIRE', label: 'Equipment hire' },
+  { value: 'DELIVERY', label: 'Delivery & haulage' },
+  { value: 'FUEL_CLEANING', label: 'Fuel & cleaning' },
+  { value: 'DAMAGE', label: 'Damage / repair' },
+  { value: 'DISCOUNT', label: 'Credit / discount' },
+  { value: 'OTHER', label: 'Other charge' }
+]
 
 export function statusLabel(code) {
   if (!code) return 'Unknown'

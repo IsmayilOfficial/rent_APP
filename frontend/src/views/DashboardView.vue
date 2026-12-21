@@ -138,9 +138,9 @@
           role="button"
           tabindex="0"
           class="kpi-cell"
-          @click="goOrders('INVOICED')"
-          @keydown.enter="goOrders('INVOICED')"
-          @keydown.space.prevent="goOrders('INVOICED')"
+          @click="goBilling('PAID')"
+          @keydown.enter="goBilling('PAID')"
+          @keydown.space.prevent="goBilling('PAID')"
         >
           <div class="kpi-top">
             <span class="kpi-label">Collected revenue</span>
@@ -325,9 +325,9 @@
           role="button"
           tabindex="0"
           class="kpi-cell"
-          @click="goOrders('INVOICED')"
-          @keydown.enter="goOrders('INVOICED')"
-          @keydown.space.prevent="goOrders('INVOICED')"
+          @click="goBilling('UNPAID')"
+          @keydown.enter="goBilling('UNPAID')"
+          @keydown.space.prevent="goBilling('UNPAID')"
         >
           <div class="kpi-top">
             <span class="kpi-label">Awaiting payment</span>
@@ -729,6 +729,64 @@
         </div>
       </section>
 
+      <!-- Billing & Financial Ledger Snapshot -->
+      <section v-if="dashboard.billingSnapshot" class="surface">
+        <div class="surface-header">
+          <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+            <h2 class="surface-title">Billing &amp; financial ledger</h2>
+            <span class="surface-meta mono">
+              {{ formatCurrency(dashboard.billingSnapshot.summary.collectedTotal) }} collected ·
+              {{ formatCurrency(dashboard.billingSnapshot.summary.outstandingTotal) }} open
+              <template v-if="isClerk && dashboard.billingSnapshot.readyOrdersCount > 0">
+                · {{ dashboard.billingSnapshot.readyOrdersCount }} returned ready to bill
+              </template>
+            </span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 16px;">
+            <router-link
+              v-if="isClerk && dashboard.billingSnapshot.readyOrdersCount > 0"
+              to="/invoices?status=READY"
+              class="surface-meta"
+              style="color: var(--ink-secondary); font-weight: 600;"
+            >
+              Ready to invoice ({{ dashboard.billingSnapshot.readyOrdersCount }})
+            </router-link>
+            <router-link to="/invoices" class="surface-meta" style="color: var(--amber-ink); font-weight: 600;">
+              Open billing
+            </router-link>
+          </div>
+        </div>
+
+        <div v-if="!dashboard.billingSnapshot.invoices || dashboard.billingSnapshot.invoices.length === 0" class="empty-state" style="padding: 24px 20px;">
+          <p class="empty-text" style="margin: 0;">No invoices issued yet.</p>
+        </div>
+
+        <div v-else class="action-list">
+          <div v-for="inv in dashboard.billingSnapshot.invoices" :key="'ov-inv-' + inv.id" class="action-row">
+            <div class="action-info">
+              <div class="action-title">
+                <span class="mono">{{ inv.invoiceNumber }}</span> · <span class="mono">PO-{{ inv.poId }}</span> · {{ inv.order ? inv.order.plantName : 'Equipment' }}
+              </div>
+              <div class="action-meta">
+                <span :class="statusClass(inv.effectiveStatus)">{{ statusLabel(inv.effectiveStatus) }}</span>
+                <span class="mono nowrap">Issued {{ inv.issuedAt }} · Due {{ inv.dueDate }}</span>
+                <span class="mono nowrap">{{ formatCurrency(inv.total) }}</span>
+                <span v-if="inv.remittance" class="mono nowrap">{{ inv.remittance.reference }}</span>
+              </div>
+            </div>
+
+            <div class="action-buttons">
+              <router-link
+                :to="'/invoices?invoiceId=' + inv.id"
+                class="btn btn-sm"
+              >
+                Statement
+              </router-link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Recent Orders Table -->
       <section class="surface">
         <div class="surface-header">
@@ -1043,6 +1101,10 @@ export default {
     },
     goSchedule() {
       this.$router.push({ path: '/schedule' })
+    },
+    goBilling(status) {
+      const query = status ? { status } : undefined
+      this.$router.push({ path: '/invoices', query })
     },
     goMaintenance(status) {
       const query = status ? { status } : undefined

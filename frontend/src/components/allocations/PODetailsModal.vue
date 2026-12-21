@@ -79,7 +79,9 @@
           <div class="detail-grid">
             <div class="detail-item">
               <span class="detail-label">Invoice</span>
-              <span class="detail-value mono">INV-{{ po.invoice.id }} · {{ formatCurrency(po.invoice.total) }}</span>
+              <span class="detail-value mono">
+                {{ po.invoice.invoiceNumber || ('INV-' + po.invoice.id) }} · {{ formatCurrency(po.invoice.total) }}
+              </span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Invoice status</span>
@@ -139,6 +141,15 @@
             Submit payment
           </button>
         </template>
+
+        <router-link
+          v-if="po.invoice"
+          :to="'/invoices?invoiceId=' + po.invoice.id"
+          class="btn"
+          @click.native="$emit('close')"
+        >
+          View statement
+        </router-link>
 
         <button type="button" class="btn" @click="$emit('close')">Close</button>
       </div>
