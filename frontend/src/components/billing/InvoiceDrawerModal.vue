@@ -313,8 +313,18 @@
             <span class="detail-value" style="font-weight: 400; color: var(--ink-secondary);">{{ detail.notes }}</span>
           </div>
 
+          <!-- Void notice -->
+          <div v-if="detail.effectiveStatus === 'VOID'" class="alert-error" style="margin-top: 16px;">
+            <strong>Invoice voided</strong>
+            <span v-if="detail.voidedAt" class="mono"> ({{ detail.voidedAt }})</span>
+            <span v-if="detail.voidReason"> — {{ detail.voidReason }}</span>
+            <div style="font-size: 12px; margin-top: 4px; opacity: 0.9;">
+              Linked order PO-{{ detail.poId }} has been returned to the open queue for re-billing if required.
+            </div>
+          </div>
+
           <!-- Remittance receipt -->
-          <div v-if="detail.remittance" class="billing-receipt-box">
+          <div v-else-if="detail.remittance" class="billing-receipt-box">
             <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;">
               <strong style="color: var(--green); font-size: 13px;">Paid in full</strong>
               <span class="mono" style="font-size: 12px; color: var(--ink-secondary);">
@@ -370,6 +380,67 @@
               </button>
             </div>
           </form>
+
+          <!-- Linked Unit Maintenance Context -->
+          <div
+            v-if="detail.maintenanceEvents && detail.maintenanceEvents.length"
+            class="billing-context-box"
+          >
+            <div class="maint-timeline-header" style="margin-bottom: 8px;">
+              <h3 class="maint-section-title">Unit service &amp; inspection context</h3>
+              <span class="surface-meta mono">{{ detail.maintenanceEvents.length }} recent</span>
+            </div>
+            <div class="billing-context-list">
+              <div
+                v-for="ev in detail.maintenanceEvents"
+                :key="ev.id"
+                class="billing-context-row"
+              >
+                <div>
+                  <div style="font-size: 13px; font-weight: 500;">
+                    <span class="mono">{{ ev.serialNumber }}</span> · {{ ev.title }}
+                  </div>
+                  <div class="cell-secondary mono">
+                    {{ ev.performedAt }} · {{ statusLabel(ev.type) }} · {{ statusLabel(ev.conditionAfter) }}
+                  </div>
+                </div>
+                <div v-if="isClerk && ev.cost > 0" class="mono" style="font-size: 12px; font-weight: 600;">
+                  {{ formatCurrency(ev.cost) }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clerk Void Invoice Control -->
+          <div v-if="isClerk && canEdit" class="billing-void-box">
+            <template v-if="!confirmVoid">
+              <div class="billing-void-bar">
+                <span class="surface-meta">Need to cancel this invoice and re-bill PO-{{ detail.poId }}?</span>
+                <button type="button" class="btn btn-danger btn-sm" @click="confirmVoid = true">
+                  Void invoice
+                </button>
+              </div>
+            </template>
+            <form v-else class="billing-void-form" @submit.prevent="submitVoid">
+              <div class="field">
+                <label class="field-label" for="billing-void-reason">Reason for voiding (optional)</label>
+                <input
+                  id="billing-void-reason"
+                  v-model.trim="voidReason"
+                  type="text"
+                  class="input"
+                  maxlength="200"
+                  placeholder="e.g., Duplicate billing or revised damage charge"
+                />
+              </div>
+              <div class="maint-form-actions">
+                <button type="button" class="btn btn-sm" @click="confirmVoid = false">Cancel</button>
+                <button type="submit" class="btn btn-danger btn-sm" :disabled="voiding">
+                  {{ voiding ? 'Voiding...' : 'Confirm void' }}
+                </button>
+              </div>
+            </form>
+          </div>
         </template>
       </div>
     </div>
@@ -535,6 +606,9 @@ export default {
       loading: false,
       saving: false,
       paying: false,
+      voiding: false,
+      confirmVoid: false,
+      voidReason: '',
       error: '',
       detail: null,
       editing: false,
@@ -806,6 +880,31 @@ export default {
         })
         .finally(() => {
           this.paying = false
+        })
+    },
+    submitVoid() {
+      if (!this.detail) return
+      this.error = ''
+      this.voiding = true
+      HTTP()
+        .post(`billing/invoices/${this.detail.id}/void`, {
+          reason: this.voidReason
+        })
+        .then((res) => {
+          this.detail = res.data
+          this.confirmVoid = false
+          this.voidReason = ''
+          notify(`Invoice ${res.data.invoiceNumber} voided. PO-${res.data.poId} reopened for billing.`, 'success')
+          this.$emit('updated', res.data)
+        })
+        .catch((err) => {
+          this.error =
+            err && err.response && err.response.data && err.response.data.error
+              ? err.response.data.error
+              : 'Could not void invoice.'
+        })
+        .finally(() => {
+          this.voiding = false
         })
     },
     triggerPrint() {

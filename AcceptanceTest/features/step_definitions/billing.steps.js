@@ -129,3 +129,113 @@ Then('closing the invoice drawer should show {string} as {string} in the ledger'
   await row.waitFor({ state: 'visible' });
   await row.locator('.status-text', { hasText: expectedStatus }).waitFor({ state: 'visible' });
 });
+
+When('I switch Billing view to {string}', async function (modeLabel) {
+  await this.page.locator('[aria-label="Billing view mode"] button.seg-btn', { hasText: modeLabel }).click();
+});
+
+When('I filter Billing category to {string}', async function (categoryLabel) {
+  const responsePromise = this.page.waitForResponse(
+    (res) => res.url().includes('/api/billing/invoices') && !res.url().includes('/export') && res.request().method() === 'GET'
+  );
+  await this.page.locator('select[aria-label="Filter by line item category"]').selectOption({ label: categoryLabel });
+  const res = await responsePromise;
+  assert.strictEqual(res.status(), 200);
+});
+
+Then('the itemized ledger should list {string} and show {string}', async function (descText, footerText) {
+  const cell = this.page.locator('table.data-table tbody tr').filter({ hasText: descText });
+  await cell.first().waitFor({ state: 'visible' });
+  const footer = await this.page.locator('.billing-ledger-footer').innerText();
+  assert.ok(footer.includes(footerText), `Expected footer to include "${footerText}", got "${footer}"`);
+});
+
+Then('exporting the itemized CSV ledger should succeed with {string}', async function (expectedText) {
+  const responsePromise = this.page.waitForResponse(
+    (res) =>
+      res.url().includes('/api/billing/invoices/export') &&
+      res.url().includes('format=ledger-csv') &&
+      res.request().method() === 'GET'
+  );
+  await this.page.locator('.billing-export-group').getByRole('button', { name: 'Itemized CSV' }).click();
+  const res = await responsePromise;
+  assert.strictEqual(res.status(), 200);
+  const csvBody = await res.text();
+  assert.ok(csvBody.includes('Invoice Number'), 'Expected itemized CSV header row');
+  assert.ok(csvBody.includes('Category'), 'Expected itemized CSV Category column');
+  assert.ok(csvBody.includes(expectedText), `Expected itemized CSV to contain "${expectedText}"`);
+});
+
+Then('exporting the billing JSON ledger should succeed with {string}', async function (expectedText) {
+  const responsePromise = this.page.waitForResponse(
+    (res) =>
+      res.url().includes('/api/billing/invoices/export') &&
+      res.url().includes('format=json') &&
+      res.request().method() === 'GET'
+  );
+  await this.page.locator('.billing-export-group').getByRole('button', { name: 'Export JSON' }).click();
+  const res = await responsePromise;
+  assert.strictEqual(res.status(), 200);
+  const jsonText = await res.text();
+  const parsed = JSON.parse(jsonText);
+  assert.ok(Array.isArray(parsed.ledgerEntries), 'Expected JSON export to include ledgerEntries array');
+  assert.ok(jsonText.includes(expectedText), `Expected JSON export to contain "${expectedText}"`);
+});
+
+When('I open the printable financial ledger report', async function () {
+  await this.page.locator('.page-header').getByRole('button', { name: 'Print ledger' }).click();
+  await this.page.locator('.print-sheet-panel').waitFor({ state: 'visible' });
+});
+
+Then('the printable ledger report should display {string} and {string}', async function (textA, textB) {
+  const text = await this.page.locator('.print-document').innerText();
+  assert.ok(text.includes(textA), `Expected printable ledger report to include "${textA}"`);
+  assert.ok(text.includes(textB), `Expected printable ledger report to include "${textB}"`);
+});
+
+When('I clear Billing filters', async function () {
+  await this.page.locator('.maint-toolbar').getByRole('button', { name: 'Clear' }).click();
+});
+
+When('I void the invoice with reason {string}', async function (reason) {
+  const drawer = this.page.locator('.drawer-panel');
+  await drawer.getByRole('button', { name: 'Void invoice' }).click();
+  await drawer.locator('#billing-void-reason').fill(reason);
+  await drawer.getByRole('button', { name: 'Confirm void' }).click();
+});
+
+Then('closing the invoice drawer should show {string} in the {string} billing tab', async function (invNum, tabLabel) {
+  await this.page.locator('.drawer-panel button[aria-label="Close drawer"]').click();
+  await this.page.locator('.drawer-panel').waitFor({ state: 'hidden' });
+  await this.page.locator('[aria-label="Filter invoices by status"] button.seg-btn', { hasText: tabLabel }).click();
+  const row = this.page.locator('table.data-table tbody tr').filter({
+    has: this.page.locator('td', { hasText: invNum }),
+  });
+  await row.waitFor({ state: 'visible' });
+});
+
+Then('the {string} billing tab should list order {string} again', async function (tabLabel, poLabel) {
+  await this.page.locator('[aria-label="Filter invoices by status"] button.seg-btn', { hasText: tabLabel }).click();
+  const row = this.app.orderRow(poLabel);
+  await row.waitFor({ state: 'visible' });
+});
+
+Then('a direct API request to void invoice {string} should return status {int}', async function (invNum, expectedStatus) {
+  const idMatch = String(invNum).match(/(\d+)$/);
+  assert.ok(idMatch, `Could not parse invoice id from "${invNum}"`);
+  const invoiceId = Number(idMatch[1]);
+  const status = await this.page.evaluate(async (id) => {
+    const token = window.localStorage.getItem('token');
+    const res = await fetch(`/api/billing/invoices/${id}/void`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ reason: 'Unauthorized test' }),
+    });
+    return res.status;
+  }, invoiceId);
+  assert.strictEqual(status, expectedStatus);
+});
+

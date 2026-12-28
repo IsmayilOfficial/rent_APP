@@ -126,6 +126,14 @@ function normalizeInvoiceRecord(inv, db) {
     inv.issuedBy = 'clerk1';
     changed = true;
   }
+  if (typeof inv.voidReason !== 'string') {
+    inv.voidReason = '';
+    changed = true;
+  }
+  if (inv.voidedAt === undefined) {
+    inv.voidedAt = null;
+    changed = true;
+  }
 
   return changed;
 }
@@ -237,6 +245,8 @@ function toInvoiceDTO(db, inv, user, includeExtras = false) {
     total: roundCurrency(inv.total ?? 0),
     lineItems: Array.isArray(inv.lineItems) ? inv.lineItems.map((li) => ({ ...li })) : buildDefaultLineItems(db, po),
     notes: inv.notes || '',
+    voidReason: inv.voidReason || '',
+    voidedAt: inv.voidedAt || null,
     updatedAt: inv.updatedAt || inv.issuedAt || '',
     issuedBy: clerk ? inv.issuedBy || 'clerk1' : undefined,
     order: po
@@ -386,6 +396,35 @@ function updateInvoiceRecord(db, inv, po, payload = {}) {
   return inv;
 }
 
+function voidInvoiceRecord(db, inv, po, reasonRaw = '') {
+  if (!inv) throw new HttpError(404, 'Invoice not found');
+  if (inv.status === 'PAID') {
+    throw new HttpError(400, 'Paid invoices cannot be voided.');
+  }
+  if (inv.status === 'VOID') {
+    throw new HttpError(409, 'Invoice is already void.');
+  }
+
+  const todayIso = isoOffsetDays(0);
+  inv.status = 'VOID';
+  inv.voidReason = cleanText(reasonRaw, 200);
+  inv.voidedAt = todayIso;
+  inv.updatedAt = todayIso;
+
+  if (po && po.invoiceId === inv.id) {
+    po.invoiceId = null;
+    po.status = 'OPEN';
+    const entry = db.plantEntries.find((e) => e.id === po.plantId);
+    if (entry && po.rentalPeriod) {
+      po.total = roundCurrency(
+        entry.price * computeDays(po.rentalPeriod.startDate, po.rentalPeriod.endDate)
+      );
+    }
+  }
+
+  return inv;
+}
+
 function recordRemittanceForOrder(db, po, body = {}) {
   if (!po) throw new HttpError(404, 'Purchase order not found');
   if (po.status !== 'INVOICED') {
@@ -394,6 +433,9 @@ function recordRemittanceForOrder(db, po, body = {}) {
   const inv = po.invoiceId ? db.invoices.find((i) => i.id === po.invoiceId) : null;
   if (inv && inv.status === 'PAID') {
     throw new HttpError(409, 'Invoice is already marked as paid');
+  }
+  if (inv && inv.status === 'VOID') {
+    throw new HttpError(400, 'Void invoices cannot accept payment.');
   }
 
   const amount = inv ? roundCurrency(inv.total) : roundCurrency(po.total);
@@ -432,6 +474,7 @@ function recordRemittanceForOrder(db, po, body = {}) {
 function buildBillingWorkspace(db, user, filters = {}) {
   const clerk = isClerk(user);
   const statusFilter = cleanText(filters.status || 'ALL', 24).toUpperCase();
+  const categoryFilter = cleanText(filters.category || 'ALL', 24).toUpperCase();
   const query = cleanText(filters.q || '', 80).toLowerCase();
   const fromDate = isValidIsoDate(filters.from) ? filters.from : '';
   const toDate = isValidIsoDate(filters.to) ? filters.to : '';
@@ -477,21 +520,28 @@ function buildBillingWorkspace(db, user, filters = {}) {
         })
     : [];
 
-  const paidList = accessibleInvoices.filter((i) => i.effectiveStatus === 'PAID');
-  const openList = accessibleInvoices.filter((i) => i.effectiveStatus === 'UNPAID' || i.effectiveStatus === 'OVERDUE');
-  const overdueList = accessibleInvoices.filter((i) => i.effectiveStatus === 'OVERDUE');
+  const activeInvoices = accessibleInvoices.filter((i) => i.effectiveStatus !== 'VOID');
+  const paidList = activeInvoices.filter((i) => i.effectiveStatus === 'PAID');
+  const unpaidOnlyList = activeInvoices.filter((i) => i.effectiveStatus === 'UNPAID');
+  const openList = activeInvoices.filter((i) => i.effectiveStatus === 'UNPAID' || i.effectiveStatus === 'OVERDUE');
+  const overdueList = activeInvoices.filter((i) => i.effectiveStatus === 'OVERDUE');
+  const voidList = accessibleInvoices.filter((i) => i.effectiveStatus === 'VOID');
 
   const summary = {
     totalInvoices: accessibleInvoices.length,
-    totalBilled: roundCurrency(accessibleInvoices.reduce((s, i) => s + i.total, 0)),
+    activeInvoices: activeInvoices.length,
+    totalBilled: roundCurrency(activeInvoices.reduce((s, i) => s + i.total, 0)),
     collectedTotal: roundCurrency(paidList.reduce((s, i) => s + i.total, 0)),
     collectedCount: paidList.length,
+    unpaidCount: unpaidOnlyList.length,
     outstandingTotal: roundCurrency(openList.reduce((s, i) => s + i.total, 0)),
     outstandingCount: openList.length,
     overdueTotal: roundCurrency(overdueList.reduce((s, i) => s + i.total, 0)),
     overdueCount: overdueList.length,
-    netSubtotal: roundCurrency(accessibleInvoices.reduce((s, i) => s + i.subtotal, 0)),
-    totalTax: roundCurrency(accessibleInvoices.reduce((s, i) => s + i.taxAmount, 0)),
+    voidCount: voidList.length,
+    voidTotal: roundCurrency(voidList.reduce((s, i) => s + i.total, 0)),
+    netSubtotal: roundCurrency(activeInvoices.reduce((s, i) => s + i.subtotal, 0)),
+    totalTax: roundCurrency(activeInvoices.reduce((s, i) => s + i.taxAmount, 0)),
     readyToInvoiceCount: readyOrders.length,
     readyToInvoiceTotal: roundCurrency(readyOrders.reduce((s, o) => s + o.estimatedTotal, 0)),
   };
@@ -506,6 +556,10 @@ function buildBillingWorkspace(db, user, filters = {}) {
     }
     if (fromDate && inv.issuedAt < fromDate) return false;
     if (toDate && inv.issuedAt > toDate) return false;
+    if (categoryFilter && categoryFilter !== 'ALL' && VALID_LINE_CATEGORIES.has(categoryFilter)) {
+      const hasCategory = (inv.lineItems || []).some((li) => li.category === categoryFilter);
+      if (!hasCategory) return false;
+    }
     if (query) {
       const lineText = (inv.lineItems || []).map((li) => li.description).join(' ');
       const hay = [
@@ -519,6 +573,7 @@ function buildBillingWorkspace(db, user, filters = {}) {
         inv.remittance && inv.remittance.reference,
         lineText,
         inv.notes,
+        inv.voidReason,
       ]
         .filter(Boolean)
         .join(' ')
@@ -528,10 +583,77 @@ function buildBillingWorkspace(db, user, filters = {}) {
     return true;
   });
 
+  const ledgerEntries = [];
+  filteredInvoices.forEach((inv) => {
+    const order = inv.order || {};
+    const rem = inv.remittance || {};
+    (inv.lineItems || []).forEach((li) => {
+      if (categoryFilter && categoryFilter !== 'ALL' && VALID_LINE_CATEGORIES.has(categoryFilter)) {
+        if (li.category !== categoryFilter) return;
+      }
+      if (query) {
+        const entryHay = [
+          inv.invoiceNumber,
+          `po-${inv.poId}`,
+          order.customerReference,
+          order.siteAddress,
+          order.plantName,
+          order.createdby,
+          Array.isArray(order.assignedSerials) ? order.assignedSerials.join(' ') : '',
+          rem.reference,
+          li.category,
+          li.description,
+          inv.notes,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!entryHay.includes(query)) return;
+      }
+      ledgerEntries.push({
+        entryKey: `${inv.id}-${li.id}`,
+        invoiceId: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        poId: inv.poId,
+        issuedAt: inv.issuedAt,
+        dueDate: inv.dueDate,
+        effectiveStatus: inv.effectiveStatus,
+        customerReference: order.customerReference || order.createdby || '',
+        siteAddress: order.siteAddress || '',
+        plantName: order.plantName || 'Equipment',
+        assignedSerials: Array.isArray(order.assignedSerials) ? order.assignedSerials : [],
+        category: li.category || 'OTHER',
+        description: li.description,
+        quantity: li.quantity,
+        unitPrice: roundCurrency(li.unitPrice),
+        amount: roundCurrency(li.amount),
+        taxRate: inv.taxRate,
+        paidAt: rem.paidAt || '',
+        paymentReference: rem.reference || '',
+      });
+    });
+  });
+
+  const ledgerTotals = {
+    count: ledgerEntries.length,
+    netAmount: roundCurrency(
+      ledgerEntries
+        .filter((e) => e.effectiveStatus !== 'VOID')
+        .reduce((s, e) => s + e.amount, 0)
+    ),
+    estimatedTax: roundCurrency(
+      ledgerEntries
+        .filter((e) => e.effectiveStatus !== 'VOID')
+        .reduce((s, e) => s + roundCurrency(Math.max(0, e.amount) * ((e.taxRate || 0) / 100)), 0)
+    ),
+  };
+
   return {
     role: clerk ? 'CLERK' : 'SITE_ENGINEER',
     summary,
     invoices: filteredInvoices,
+    ledgerEntries,
+    ledgerTotals,
     readyOrders,
   };
 }
@@ -596,6 +718,61 @@ function buildLedgerCsv(invoices) {
   return [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
 }
 
+function buildItemizedLedgerCsv(ledgerEntries) {
+  const headers = [
+    'Issued Date',
+    'Invoice Number',
+    'Order',
+    'Status',
+    'Customer Reference',
+    'Site Address',
+    'Equipment',
+    'Serial Numbers',
+    'Category',
+    'Description',
+    'Quantity',
+    'Unit Rate (EUR)',
+    'Line Amount (EUR)',
+    'Tax Rate (%)',
+    'Due Date',
+    'Paid Date',
+    'Payment Reference',
+  ];
+
+  const rows = ledgerEntries.map((entry) => [
+    entry.issuedAt || '',
+    entry.invoiceNumber,
+    `PO-${entry.poId}`,
+    entry.effectiveStatus,
+    entry.customerReference || '',
+    entry.siteAddress || '',
+    entry.plantName || '',
+    Array.isArray(entry.assignedSerials) ? entry.assignedSerials.join('; ') : '',
+    entry.category || 'OTHER',
+    entry.description || '',
+    Number(entry.quantity || 0).toString(),
+    Number(entry.unitPrice || 0).toFixed(2),
+    Number(entry.amount || 0).toFixed(2),
+    Number(entry.taxRate || 0).toFixed(2),
+    entry.dueDate || '',
+    entry.paidAt || '',
+    entry.paymentReference || '',
+  ]);
+
+  return [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+}
+
+function buildLedgerJson(workspace) {
+  return {
+    exportedAt: new Date().toISOString(),
+    currency: 'EUR',
+    summary: workspace.summary,
+    ledgerTotals: workspace.ledgerTotals,
+    invoices: workspace.invoices,
+    ledgerEntries: workspace.ledgerEntries,
+  };
+}
+
 module.exports = {
   VALID_LINE_CATEGORIES,
   roundCurrency,
@@ -608,7 +785,10 @@ module.exports = {
   toInvoiceDTO,
   issueInvoiceForOrder,
   updateInvoiceRecord,
+  voidInvoiceRecord,
   recordRemittanceForOrder,
   buildBillingWorkspace,
   buildLedgerCsv,
+  buildItemizedLedgerCsv,
+  buildLedgerJson,
 };

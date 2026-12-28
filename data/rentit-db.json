@@ -216,14 +216,54 @@
       "poId": 5,
       "total": 1500,
       "issuedAt": "2026-12-15",
-      "status": "PAID"
+      "status": "PAID",
+      "invoiceNumber": "INV-0001",
+      "dueDate": "2026-12-29",
+      "termsDays": 14,
+      "lineItems": [
+        {
+          "id": 1,
+          "category": "HIRE",
+          "description": "D-Truck hire (5 days @ €300/day)",
+          "quantity": 5,
+          "unitPrice": 300,
+          "amount": 1500
+        }
+      ],
+      "taxRate": 0,
+      "subtotal": 1500,
+      "taxAmount": 0,
+      "notes": "",
+      "issuedBy": "clerk1",
+      "voidReason": "",
+      "voidedAt": null
     },
     {
       "id": 2,
       "poId": 6,
       "total": 1000,
       "issuedAt": "2026-12-07",
-      "status": "PAID"
+      "status": "PAID",
+      "invoiceNumber": "INV-0002",
+      "dueDate": "2026-12-21",
+      "termsDays": 14,
+      "lineItems": [
+        {
+          "id": 1,
+          "category": "HIRE",
+          "description": "Midi excavator hire (4 days @ €250/day)",
+          "quantity": 4,
+          "unitPrice": 250,
+          "amount": 1000
+        }
+      ],
+      "taxRate": 0,
+      "subtotal": 1000,
+      "taxAmount": 0,
+      "notes": "",
+      "issuedBy": "clerk1",
+      "voidReason": "",
+      "voidedAt": null
     }
   ],
   "remittances": [
