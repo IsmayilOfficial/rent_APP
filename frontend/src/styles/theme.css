@@ -271,6 +271,78 @@ textarea {
   min-width: 0;
 }
 
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.role-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-switcher-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.role-switch-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  gap: 2px;
+}
+
+.role-switch-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 6px 10px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.role-switch-btn:hover:not(:disabled):not(.is-active) {
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.role-switch-btn.is-active {
+  background: var(--bg-surface);
+  color: var(--amber-ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.role-switch-btn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.role-switch-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.role-label-short {
+  display: none;
+}
+
 .menu-btn {
   display: none;
   width: 40px;
@@ -3150,6 +3222,19 @@ textarea {
   }
   .topbar {
     padding: 0 16px;
+  }
+  .topbar-right {
+    gap: 8px;
+  }
+  .role-switcher-label,
+  .role-label-full {
+    display: none;
+  }
+  .role-label-short {
+    display: inline;
+  }
+  .role-switch-btn {
+    padding: 5px 8px;
   }
   .page-content {
     padding: 20px 16px;

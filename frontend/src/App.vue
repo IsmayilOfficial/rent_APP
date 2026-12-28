@@ -183,18 +183,50 @@
             </div>
           </div>
 
-          <router-link
-            v-if="$route.path !== '/orders/new'"
-            to="/orders/new"
-            class="btn btn-primary"
-          >
-            New order
-          </router-link>
+          <div class="topbar-right">
+            <div v-if="canSwitchRole" class="role-switcher">
+              <span class="role-switcher-label">View as</span>
+              <div class="role-switch-group" role="group" aria-label="Quick-switch role preview">
+                <button
+                  type="button"
+                  class="role-switch-btn"
+                  :class="{ 'is-active': isClerk }"
+                  :aria-pressed="isClerk ? 'true' : 'false'"
+                  :disabled="switchingRole"
+                  title="Switch to Rental Clerk (Hannah Lind)"
+                  @click="switchToRole('ROLE_CLERK')"
+                >
+                  <span class="role-label-full">Rental Clerk</span>
+                  <span class="role-label-short">Clerk</span>
+                </button>
+                <button
+                  type="button"
+                  class="role-switch-btn"
+                  :class="{ 'is-active': !isClerk }"
+                  :aria-pressed="!isClerk ? 'true' : 'false'"
+                  :disabled="switchingRole"
+                  title="Switch to Site Engineer (Marcus Berg)"
+                  @click="switchToRole('ROLE_SITE_ENGINEER')"
+                >
+                  <span class="role-label-full">Site Engineer</span>
+                  <span class="role-label-short">Engineer</span>
+                </button>
+              </div>
+            </div>
+
+            <router-link
+              v-if="$route.path !== '/orders/new'"
+              to="/orders/new"
+              class="btn btn-primary"
+            >
+              New order
+            </router-link>
+          </div>
         </header>
 
         <main class="page-content">
           <transition name="page" mode="out-in">
-            <router-view :key="$route.path" />
+            <router-view :key="`${$route.path}:${currentRoleKey}`" />
           </transition>
         </main>
       </div>
@@ -205,13 +237,14 @@
 
 <script>
 import auth from './components/auth/auth.js'
-import { notifyState, dismissNotification } from './utils/notify.js'
+import { notify, notifyState, dismissNotification } from './utils/notify.js'
 
 export default {
   name: 'App',
   data() {
     return {
-      sidebarOpen: false
+      sidebarOpen: false,
+      switchingRole: false
     }
   },
   computed: {
@@ -230,6 +263,12 @@ export default {
     isClerk() {
       return auth.isClerk()
     },
+    canSwitchRole() {
+      return auth.canSwitchRole()
+    },
+    currentRoleKey() {
+      return this.isClerk ? 'clerk' : 'engineer'
+    },
     notifications() {
       return notifyState.items
     }
@@ -240,6 +279,28 @@ export default {
     }
   },
   methods: {
+    switchToRole(targetRole) {
+      if (this.switchingRole) return
+      if (targetRole === 'ROLE_CLERK' && this.isClerk) return
+      if (targetRole === 'ROLE_SITE_ENGINEER' && !this.isClerk) return
+      this.switchingRole = true
+      auth
+        .switchRole(targetRole)
+        .then((data) => {
+          const nextRole = targetRole === 'ROLE_CLERK' ? 'Rental Clerk' : 'Site Engineer'
+          notify(`Switched to ${nextRole} (${data.displayName || data.username}).`, 'success')
+        })
+        .catch((err) => {
+          const msg =
+            err && err.response && err.response.data && err.response.data.error
+              ? err.response.data.error
+              : 'Could not switch role preview.'
+          notify(msg, 'error')
+        })
+        .finally(() => {
+          this.switchingRole = false
+        })
+    },
     handleLogout() {
       auth.logout()
       this.$router.push('/login')

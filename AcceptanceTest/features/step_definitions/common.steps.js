@@ -43,7 +43,7 @@ Then('I should see the alert error {string}', async function (expected) {
 });
 
 Then('I should be on the dashboard greeting {string}', async function (greeting) {
-  const title = this.page.locator('h1.page-title');
+  const title = this.page.locator('h1.page-title', { hasText: greeting });
   await title.waitFor({ state: 'visible' });
   const text = (await title.innerText()).trim();
   assert.strictEqual(text, greeting);
@@ -71,4 +71,17 @@ Then('the sidebar navigation should include {string}', async function (csvLabels
 Then('I should be redirected to the login page', async function () {
   await this.page.locator('#login-username').waitFor({ state: 'visible' });
   assert.ok(this.page.url().includes('#/login'), `Expected login hash route, got ${this.page.url()}`);
+});
+
+When('I switch role preview to {string} from the header', async function (roleLabel) {
+  const btn = this.page.locator('[aria-label="Quick-switch role preview"] button.role-switch-btn', { hasText: roleLabel });
+  const responsePromise = this.page.waitForResponse(
+    (res) => res.url().includes('/api/auth/switch-role') && res.request().method() === 'POST'
+  );
+  await btn.click();
+  const res = await responsePromise;
+  assert.strictEqual(res.status(), 200);
+  await this.page
+    .locator('[aria-label="Quick-switch role preview"] button.role-switch-btn.is-active', { hasText: roleLabel })
+    .waitFor({ state: 'visible' });
 });

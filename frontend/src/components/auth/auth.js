@@ -8,10 +8,25 @@ const user = Vue.observable({
   title: '',
   company: '',
   token: '',
+  roleSwitchEnabled: false,
   authenticated: false
 })
 
 let restorePromise = null
+
+function applyUserPayload(data) {
+  user.username = data.username
+  user.displayName = data.displayName || data.username
+  user.title = data.title || ''
+  user.company = data.company || ''
+  user.roles = Array.isArray(data.roles) ? data.roles : []
+  user.roleSwitchEnabled = Boolean(data.roleSwitchEnabled)
+  user.authenticated = true
+  if (data.token) {
+    user.token = data.token
+    SetHeader({ Authorization: `Bearer ${data.token}` })
+  }
+}
 
 export default {
   state: user,
@@ -24,14 +39,10 @@ export default {
         const data = response.data
         if (!data || !data.authenticated) {
           user.authenticated = false
+          user.roleSwitchEnabled = Boolean(data && data.roleSwitchEnabled)
           return false
         }
-        user.username = data.username
-        user.displayName = data.displayName || data.username
-        user.title = data.title || ''
-        user.company = data.company || ''
-        user.roles = Array.isArray(data.roles) ? data.roles : []
-        user.authenticated = true
+        applyUserPayload(data)
         return true
       })
       .catch(() => {
@@ -48,14 +59,16 @@ export default {
       .post('auth/login', { username, password })
       .then((response) => {
         const data = response.data
-        user.token = data.token
-        user.username = data.username
-        user.displayName = data.displayName || data.username
-        user.title = data.title || ''
-        user.company = data.company || ''
-        user.roles = Array.isArray(data.roles) ? data.roles : []
-        user.authenticated = true
-        SetHeader({ Authorization: `Bearer ${data.token}` })
+        applyUserPayload(data)
+        return data
+      })
+  },
+  switchRole: function (targetRole) {
+    return HTTP()
+      .post('auth/switch-role', { role: targetRole })
+      .then((response) => {
+        const data = response.data
+        applyUserPayload(data)
         return data
       })
   },
@@ -68,6 +81,7 @@ export default {
     user.displayName = ''
     user.title = ''
     user.company = ''
+    user.roleSwitchEnabled = false
     user.authenticated = false
   },
   hasAnyOf: function (roles) {
@@ -76,6 +90,9 @@ export default {
   },
   isClerk: function () {
     return user.roles.includes('ROLE_CLERK')
+  },
+  canSwitchRole: function () {
+    return Boolean(user.authenticated && user.roleSwitchEnabled)
   },
   authenticated: function () {
     return user.authenticated

@@ -23,5 +23,6 @@ module.exports = {
   BODY_LIMIT: '1mb',
   SESSION_COOKIE: 'rentit_session',
   SESSION_TTL_MS: 7 * 24 * 60 * 60 * 1000,
+  ALLOW_ROLE_SWITCH: process.env.ALLOW_ROLE_SWITCH !== 'false',
   resolveDataPaths,
 };

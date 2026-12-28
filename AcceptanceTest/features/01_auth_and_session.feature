@@ -23,3 +23,16 @@ Feature: Authentication and Persistent Sessions
     Then I should be on the dashboard greeting "Welcome back, Marcus"
     And the sidebar account summary should show "Marcus Berg" and "Site Engineer"
     And the sidebar navigation should include "Overview, New Order, My Orders, Billing, Schedule, Fleet, Maintenance"
+
+  Scenario: Header quick-switch role toggle switches live permissions and scoped views
+    Given I am signed in as Rental Clerk
+    Then I should be on the dashboard greeting "Welcome back, Hannah"
+    When I switch role preview to "Site Engineer" from the header
+    Then I should be on the dashboard greeting "Welcome back, Marcus"
+    And the sidebar account summary should show "Marcus Berg" and "Site Engineer"
+    And the sidebar navigation should include "Overview, New Order, My Orders, Billing, Schedule, Fleet, Maintenance"
+    When I reload the browser page
+    Then I should still see the dashboard greeting "Welcome back, Marcus"
+    When I switch role preview to "Rental Clerk" from the header
+    Then I should be on the dashboard greeting "Welcome back, Hannah"
+    And the sidebar account summary should show "Hannah Lind" and "Rental Clerk"
