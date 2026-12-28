@@ -5,6 +5,21 @@
         {{ validationError }}
       </div>
 
+      <div v-if="registeredSites.length > 0" class="field">
+        <label class="field-label" for="po-site-preset">Registered job site (optional)</label>
+        <select
+          id="po-site-preset"
+          v-model="selectedSiteKey"
+          class="select"
+          @change="applySelectedSite"
+        >
+          <option value="">Enter site manually...</option>
+          <option v-for="site in registeredSites" :key="site.id" :value="String(site.id)">
+            {{ site.customerName }} · {{ site.referenceCode }} — {{ site.name }}
+          </option>
+        </select>
+      </div>
+
       <div class="form-grid-2">
         <div class="field">
           <label class="field-label" for="po-customer">Customer reference</label>
@@ -89,6 +104,7 @@
 </template>
 
 <script>
+import { HTTP } from '../../http-common'
 import { formatCurrency } from '../../utils/format'
 
 export default {
@@ -103,11 +119,36 @@ export default {
       customer: '',
       siteAddress: '',
       notes: '',
+      selectedSiteKey: '',
+      registeredSites: [],
       validationError: ''
     }
   },
+  mounted() {
+    HTTP()
+      .get('customers')
+      .then((res) => {
+        const list = res.data && Array.isArray(res.data.sites) ? res.data.sites : []
+        this.registeredSites = list.filter((s) => s.status !== 'COMPLETED')
+      })
+      .catch(() => {
+        this.registeredSites = []
+      })
+  },
   methods: {
     formatCurrency,
+    applySelectedSite() {
+      const site = this.registeredSites.find((s) => String(s.id) === this.selectedSiteKey)
+      if (!site) return
+      this.customer = site.referenceCode || this.customer
+      this.siteAddress = site.address || this.siteAddress
+      if (!this.notes && (site.gateCode || site.notes)) {
+        const parts = []
+        if (site.gateCode) parts.push(`Gate code: ${site.gateCode}`)
+        if (site.notes) parts.push(site.notes)
+        this.notes = parts.join(' · ')
+      }
+    },
     submit() {
       this.validationError = ''
       if (!this.customer || !this.siteAddress) {

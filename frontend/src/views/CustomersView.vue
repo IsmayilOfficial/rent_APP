@@ -215,7 +215,12 @@
                 <td>
                   <span :class="statusClass(site.status)">{{ statusLabel(site.status) }}</span>
                 </td>
-                <td class="num mono">{{ site.orderCount }}</td>
+                <td class="num mono">
+                  <div>{{ site.orderCount }}</div>
+                  <div v-if="site.activeOrderCount > 0" class="cell-secondary" style="color: var(--green);">
+                    {{ site.activeOrderCount }} active
+                  </div>
+                </td>
                 <td class="num">
                   <button type="button" class="btn btn-sm" @click="openCustomer(site.customerId, 'view')">
                     Dossier
@@ -269,7 +274,7 @@
                 </td>
                 <td class="num mono">
                   <div>{{ cust.activeSitesCount }} / {{ cust.sitesCount }}</div>
-                  <div class="cell-secondary">{{ cust.totalOrdersCount }} ord</div>
+                  <div class="cell-secondary">{{ cust.activeRentalsCount || 0 }} active hire</div>
                 </td>
                 <td style="min-width: 150px;">
                   <div class="mono" style="font-size: 12px;">
@@ -411,7 +416,9 @@
                   <th>Contact</th>
                   <th>Terms</th>
                   <th>Status</th>
+                  <th class="num">Active hire</th>
                   <th class="num">Credit limit</th>
+                  <th class="num">Collected</th>
                   <th class="num">Outstanding</th>
                 </tr>
               </thead>
@@ -422,7 +429,9 @@
                   <td>{{ c.primaryContact || '—' }}</td>
                   <td class="mono nowrap">Net {{ c.paymentTermsDays }}d</td>
                   <td class="nowrap">{{ statusLabel(c.status) }}</td>
+                  <td class="num mono">{{ c.activeRentalsCount || 0 }}</td>
                   <td class="num mono">{{ formatCurrency(c.creditLimit) }}</td>
+                  <td class="num mono">{{ formatCurrency(c.collectedTotal) }}</td>
                   <td class="num mono">{{ formatCurrency(c.outstandingTotal) }}</td>
                 </tr>
               </tbody>

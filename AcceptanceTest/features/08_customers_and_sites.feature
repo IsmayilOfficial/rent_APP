@@ -29,4 +29,8 @@ Feature: Customers, Job Sites, and Account Directory
     When I open the dossier for customer "BuildIt Construction"
     Then the customer drawer should not show "Edit account"
     And the customer drawer should not show "Add job site"
+    And the customer drawer should show active rentals section with "PO-2"
+    When I open the printable customer dossier
+    Then the printable customer dossier should display "BuildIt Construction" and "Active rentals on hire"
+    When I close the printable summary
     And a direct API request to create a customer account should return status 403

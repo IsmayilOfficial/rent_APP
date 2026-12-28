@@ -267,13 +267,27 @@ function buildCustomerDTO(customer, db, user, includeRelations = false) {
   const matchingInvoices = (db.invoices || []).filter((inv) => orderIds.has(inv.poId));
 
   let activeOrdersCount = 0;
+  let activeRentalsCount = 0;
+  let activeRentalsTotal = 0;
   let totalOrderedValue = 0;
   let lastOrderDate = '';
 
   const siteOrderCounts = {};
+  const siteActiveCounts = {};
+  const activeOrders = [];
+  const todayIso = isoOffsetDays(0);
+  const todayMs = Date.parse(todayIso);
+
   matchingOrders.forEach((po) => {
-    if (['PENDING', 'OPEN', 'PENDING_EXTENSION', 'REJECT_EXTENSION'].includes(po.status)) {
+    const isActiveOrder = ['PENDING', 'OPEN', 'PENDING_EXTENSION', 'REJECT_EXTENSION'].includes(po.status);
+    const isActiveRental = ['OPEN', 'PENDING_EXTENSION', 'REJECT_EXTENSION'].includes(po.status);
+    if (isActiveOrder) {
       activeOrdersCount += 1;
+    }
+    if (isActiveRental) {
+      activeRentalsCount += 1;
+      activeRentalsTotal += Number(po.total || 0);
+      activeOrders.push(po);
     }
     if (po.status !== 'REJECTED') {
       totalOrderedValue += Number(po.total || 0);
@@ -284,6 +298,9 @@ function buildCustomerDTO(customer, db, user, includeRelations = false) {
     const refKey = String(po.customerReference || '').trim().toUpperCase();
     if (refKey) {
       siteOrderCounts[refKey] = (siteOrderCounts[refKey] || 0) + 1;
+      if (isActiveRental) {
+        siteActiveCounts[refKey] = (siteActiveCounts[refKey] || 0) + 1;
+      }
     }
   });
 
@@ -339,6 +356,7 @@ function buildCustomerDTO(customer, db, user, includeRelations = false) {
       customerName: customer.name,
       customerCode: customer.code,
       orderCount: refKey ? siteOrderCounts[refKey] || 0 : 0,
+      activeOrderCount: refKey ? siteActiveCounts[refKey] || 0 : 0,
     };
   });
 
@@ -365,6 +383,8 @@ function buildCustomerDTO(customer, db, user, includeRelations = false) {
     activeSitesCount,
     totalOrdersCount: matchingOrders.length,
     activeOrdersCount,
+    activeRentalsCount,
+    activeRentalsTotal: roundCurrency(activeRentalsTotal),
     totalOrderedValue: roundCurrency(totalOrderedValue),
     collectedTotal: roundCurrency(collectedTotal),
     outstandingTotal: roundCurrency(outstandingTotal),
@@ -382,6 +402,23 @@ function buildCustomerDTO(customer, db, user, includeRelations = false) {
       .slice()
       .sort((a, b) => b.id - a.id)
       .map((po) => toOrderDTO(db, po));
+    dto.activeRentals = activeOrders
+      .slice()
+      .sort((a, b) => String(a.rentalPeriod.endDate || '').localeCompare(String(b.rentalPeriod.endDate || '')))
+      .map((po) => {
+        const orderDto = toOrderDTO(db, po);
+        const endMs = Date.parse(po.rentalPeriod && po.rentalPeriod.endDate ? po.rentalPeriod.endDate : todayIso);
+        const daysRemaining = Number.isFinite(endMs) && Number.isFinite(todayMs)
+          ? Math.round((endMs - todayMs) / (1000 * 60 * 60 * 24))
+          : 0;
+        const entry = (db.plantCatalog || []).find((p) => p.id === po.plantId);
+        return {
+          ...orderDto,
+          dailyRate: entry ? roundCurrency(entry.price || 0) : 0,
+          daysRemaining,
+          isPastDue: daysRemaining < 0,
+        };
+      });
     dto.invoices = invoiceSummaries;
   }
 

@@ -460,9 +460,62 @@
             </table>
           </div>
 
+          <!-- Active Rentals Summary -->
+          <div class="maint-timeline-header">
+            <h3 class="maint-section-title">
+              Active rentals ({{ detail.activeRentals ? detail.activeRentals.length : 0 }})
+            </h3>
+            <span class="surface-meta mono">
+              {{ formatCurrency(detail.activeRentalsTotal || 0) }} on hire
+            </span>
+          </div>
+          <div v-if="!detail.activeRentals || detail.activeRentals.length === 0" class="surface" style="padding: 16px; margin-bottom: 18px;">
+            <span class="surface-meta">No active equipment currently out on hire for this account.</span>
+          </div>
+          <div v-else class="surface" style="overflow: hidden; margin-bottom: 20px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Equipment &amp; Serial</th>
+                  <th>Site ref</th>
+                  <th>Return due</th>
+                  <th>Status</th>
+                  <th class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="ar in detail.activeRentals" :key="'ar-' + ar.id">
+                  <td>
+                    <div class="cell-primary">
+                      <span class="mono">PO-{{ ar.id }}</span> · {{ ar.plantName }}
+                    </div>
+                    <div class="cell-secondary mono">
+                      {{ ar.assignedSerials && ar.assignedSerials.length ? ar.assignedSerials.join(', ') : 'Awaiting assignment' }}
+                    </div>
+                  </td>
+                  <td class="mono">{{ ar.customerReference || '—' }}</td>
+                  <td class="mono nowrap">
+                    <div>{{ ar.rentalPeriod.endDate }}</div>
+                    <div class="cell-secondary" :style="ar.isPastDue ? 'color: var(--red);' : ''">
+                      {{
+                        ar.isPastDue
+                          ? `${Math.abs(ar.daysRemaining)}d overdue`
+                          : ar.daysRemaining === 0
+                            ? 'Due today'
+                            : `${ar.daysRemaining}d remaining`
+                      }}
+                    </div>
+                  </td>
+                  <td><span :class="statusClass(ar.status)">{{ statusLabel(ar.status) }}</span></td>
+                  <td class="num cell-primary">{{ formatCurrency(ar.total) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           <!-- Linked Orders -->
           <div class="maint-timeline-header">
-            <h3 class="maint-section-title">Linked orders ({{ detail.orders.length }})</h3>
+            <h3 class="maint-section-title">Order history ({{ detail.orders.length }})</h3>
             <router-link to="/plantorder" class="surface-meta" @click.native="$emit('close')">View all orders</router-link>
           </div>
           <div v-if="detail.orders.length === 0" class="surface" style="padding: 16px; margin-bottom: 18px;">
@@ -593,6 +646,52 @@
             </div>
           </div>
 
+          <div class="print-section" style="border-top: 1px solid var(--border); padding-top: 12px;">
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 12px;">
+              <div>
+                <div class="detail-label">Primary contact</div>
+                <div>{{ detail.primaryContact || '—' }}</div>
+              </div>
+              <div>
+                <div class="detail-label">Email &amp; phone</div>
+                <div>{{ detail.email || '—' }}<span v-if="detail.phone"> · {{ detail.phone }}</span></div>
+              </div>
+              <div>
+                <div class="detail-label">Active rentals</div>
+                <div class="mono">{{ detail.activeRentalsCount || 0 }} active ({{ formatCurrency(detail.activeRentalsTotal || 0) }})</div>
+              </div>
+            </div>
+            <div v-if="detail.notes" style="font-size: 12px; color: var(--ink-secondary); margin-top: 8px;">
+              <strong>Account notes:</strong> {{ detail.notes }}
+            </div>
+          </div>
+
+          <div v-if="detail.activeRentals && detail.activeRentals.length" class="print-section">
+            <h2 class="print-section-title">Active rentals on hire ({{ detail.activeRentals.length }})</h2>
+            <table class="print-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Equipment</th>
+                  <th>Serial</th>
+                  <th>Site Ref</th>
+                  <th>Return Due</th>
+                  <th class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="ar in detail.activeRentals" :key="'pr-ar-' + ar.id">
+                  <td class="mono nowrap">PO-{{ ar.id }}</td>
+                  <td>{{ ar.plantName }}</td>
+                  <td class="mono">{{ ar.assignedSerials && ar.assignedSerials.length ? ar.assignedSerials.join(', ') : '—' }}</td>
+                  <td class="mono">{{ ar.customerReference || '—' }}</td>
+                  <td class="mono nowrap">{{ ar.rentalPeriod.endDate }}</td>
+                  <td class="num mono">{{ formatCurrency(ar.total) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           <div class="print-section">
             <h2 class="print-section-title">Registered job sites ({{ detail.sites.length }})</h2>
             <table v-if="detail.sites.length" class="print-table">
@@ -620,8 +719,32 @@
             <p v-else class="surface-meta">No job sites registered.</p>
           </div>
 
+          <div v-if="detail.invoices && detail.invoices.length" class="print-section">
+            <h2 class="print-section-title">Invoices &amp; receivables ({{ detail.invoices.length }})</h2>
+            <table class="print-table">
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Order</th>
+                  <th>Issued / Due</th>
+                  <th>Status</th>
+                  <th class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="inv in detail.invoices" :key="'pr-inv-' + inv.id">
+                  <td class="mono nowrap">{{ inv.invoiceNumber }}</td>
+                  <td class="mono nowrap">PO-{{ inv.poId }}</td>
+                  <td class="mono nowrap">{{ inv.issuedAt }} / {{ inv.dueDate }}</td>
+                  <td class="nowrap">{{ statusLabel(inv.effectiveStatus) }}</td>
+                  <td class="num mono">{{ formatCurrency(inv.total) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           <div v-if="detail.orders.length" class="print-section">
-            <h2 class="print-section-title">Linked orders ({{ detail.orders.length }})</h2>
+            <h2 class="print-section-title">Order history ({{ detail.orders.length }})</h2>
             <table class="print-table">
               <thead>
                 <tr>

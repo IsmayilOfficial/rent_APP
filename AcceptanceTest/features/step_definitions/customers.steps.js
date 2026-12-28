@@ -142,6 +142,14 @@ Then('the customer drawer should not show {string}', async function (btnLabel) {
   assert.strictEqual(await this.page.locator('.drawer-panel').getByRole('button', { name: btnLabel }).count(), 0);
 });
 
+Then('the customer drawer should show active rentals section with {string}', async function (orderLabel) {
+  const drawer = this.page.locator('.drawer-panel');
+  const heading = drawer.locator('h3.maint-section-title', { hasText: 'Active rentals' });
+  await heading.waitFor({ state: 'visible' });
+  const row = drawer.locator('table.data-table tbody tr', { hasText: orderLabel }).first();
+  await row.waitFor({ state: 'visible' });
+});
+
 Then('a direct API request to create a customer account should return status {int}', async function (expectedStatus) {
   const status = await this.page.evaluate(async () => {
     const res = await fetch('/api/customers', {
