@@ -15,6 +15,7 @@ const { createMaintenanceRouter } = require('./routes/maintenanceRoutes');
 const { createSalesRouter } = require('./routes/salesRoutes');
 const { createInventoryRouter } = require('./routes/inventoryRoutes');
 const { createBillingRouter } = require('./routes/billingRoutes');
+const { createCustomerRouter } = require('./routes/customerRoutes');
 
 function createApp(options = {}) {
   const app = express();
@@ -38,6 +39,7 @@ function createApp(options = {}) {
   app.use('/api/sales', createSalesRouter({ store, requireAuth, requireClerk }));
   app.use('/api/inventory', createInventoryRouter({ store, requireAuth, requireClerk }));
   app.use('/api/billing', createBillingRouter({ store, requireAuth, requireClerk }));
+  app.use('/api/customers', createCustomerRouter({ store, requireAuth, requireClerk }));
 
   app.use(notFoundHandler);
 

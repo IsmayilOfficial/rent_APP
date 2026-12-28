@@ -1276,13 +1276,19 @@ textarea {
 .status-open,
 .status-in_store,
 .status-serviceable,
-.status-paid {
+.status-paid,
+.status-active {
   color: var(--green);
 }
 
 .status-invoiced,
-.status-dispatched {
+.status-dispatched,
+.status-planned {
   color: var(--blue);
+}
+
+.status-on_hold {
+  color: var(--amber-ink);
 }
 
 .status-reject_extension,
@@ -1294,8 +1300,51 @@ textarea {
 }
 
 .status-closed,
-.status-void {
+.status-void,
+.status-inactive,
+.status-completed {
   color: var(--ink-muted);
+}
+
+/* Customer credit utilization bar */
+.cust-credit-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  padding: 12px 14px;
+  margin-bottom: 18px;
+}
+
+.cust-credit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.cust-credit-track {
+  width: 100%;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.cust-credit-fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 3px;
+  transition: width 0.25s ease;
+}
+
+.cust-credit-fill.is-mid {
+  background: var(--amber);
+}
+
+.cust-credit-fill.is-high {
+  background: var(--red);
 }
 
 /* ---------- Forms & Inputs ---------- */

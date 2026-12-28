@@ -4,6 +4,7 @@ import DashboardView from './views/DashboardView.vue'
 import NewOrderView from './views/NewOrderView.vue'
 import About from './views/About.vue'
 import InvoicesView from './views/InvoicesView.vue'
+import CustomersView from './views/CustomersView.vue'
 import ScheduleView from './views/ScheduleView.vue'
 import PlantListing from './views/PlantListing.vue'
 import MaintenanceView from './views/MaintenanceView.vue'
@@ -48,6 +49,13 @@ export default new Router({
       name: 'invoices',
       component: InvoicesView,
       meta: { title: 'Billing & Invoices' },
+      beforeEnter: requireAuth
+    },
+    {
+      path: '/customers',
+      name: 'customers',
+      component: CustomersView,
+      meta: { title: 'Customers & Job Sites' },
       beforeEnter: requireAuth
     },
     {

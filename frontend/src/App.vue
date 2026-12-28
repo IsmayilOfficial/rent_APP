@@ -103,6 +103,23 @@
           </router-link>
 
           <router-link
+            to="/customers"
+            class="nav-link"
+            :class="{ 'is-active': $route.path === '/customers' }"
+            @click.native="sidebarOpen = false"
+          >
+            <span class="nav-link-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              <span>Customers</span>
+            </span>
+          </router-link>
+
+          <router-link
             to="/schedule"
             class="nav-link"
             :class="{ 'is-active': $route.path === '/schedule' }"

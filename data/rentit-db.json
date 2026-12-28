@@ -6,7 +6,9 @@
     "invoice": 3,
     "remittance": 3,
     "extension": 2,
-    "maintenance": 8
+    "maintenance": 8,
+    "customer": 4,
+    "site": 10
   },
   "users": [
     {
@@ -684,6 +686,167 @@
       "createdBy": "clerk1",
       "createdAt": "2026-12-18",
       "resolvedAt": "2026-12-18"
+    }
+  ],
+  "customers": [
+    {
+      "id": 1,
+      "code": "CUST-001",
+      "name": "BuildIt Construction",
+      "status": "ACTIVE",
+      "primaryContact": "Marcus Berg",
+      "email": "m.berg@buildit.ee",
+      "phone": "+372 555 0142",
+      "billingAddress": "18 Harbor Way, Tallinn 10111",
+      "taxId": "EE101948271",
+      "paymentTermsDays": 14,
+      "creditLimit": 25000,
+      "ownerUsernames": [
+        "site-engineer",
+        "buildit"
+      ],
+      "notes": "Preferred commercial contractor. Consolidated monthly invoicing available upon request.",
+      "sites": [
+        {
+          "id": 1,
+          "name": "North Yard Sector B",
+          "referenceCode": "BLD-NORTH-42",
+          "address": "18 Harbor Way, North Yard Sector B",
+          "contactName": "Marcus Berg",
+          "contactPhone": "+372 555 0142",
+          "gateCode": "4821#",
+          "status": "ACTIVE",
+          "notes": "Deliver before 07:30 via east gate."
+        },
+        {
+          "id": 2,
+          "name": "Ring Road Overpass",
+          "referenceCode": "BLD-RING-11",
+          "address": "204 Ring Road Overpass, Tartu",
+          "contactName": "Kati Lepp",
+          "contactPhone": "+372 555 0188",
+          "gateCode": "7710",
+          "status": "ACTIVE",
+          "notes": "Hard-hat and high-vis mandatory on apron."
+        },
+        {
+          "id": 3,
+          "name": "Industrial Park Plot 4",
+          "referenceCode": "BLD-CIVIC-07",
+          "address": "95 Industrial Park Ave, Plot 4",
+          "contactName": "Marcus Berg",
+          "contactPhone": "+372 555 0142",
+          "gateCode": "1204#",
+          "status": "ACTIVE",
+          "notes": "Utility backfill corridor behind main warehouse."
+        },
+        {
+          "id": 4,
+          "name": "Pier 6 Logistics Expansion",
+          "referenceCode": "BLD-DOCK-19",
+          "address": "Pier 6 Logistics Expansion",
+          "contactName": "Sander Kask",
+          "contactPhone": "+372 555 0219",
+          "gateCode": "PASS-06",
+          "status": "ACTIVE",
+          "notes": "Port security pass required for low-loader entry."
+        },
+        {
+          "id": 5,
+          "name": "West Quarry Access",
+          "referenceCode": "BLD-WEST-03",
+          "address": "7 West Quarry Access Road",
+          "contactName": "Marcus Berg",
+          "contactPhone": "+372 555 0142",
+          "gateCode": "QRY-3",
+          "status": "COMPLETED",
+          "notes": "Phase 1 drainage completed; unit returned."
+        },
+        {
+          "id": 6,
+          "name": "Central Depot Extension",
+          "referenceCode": "BLD-PARK-01",
+          "address": "44 Central Depot Extension",
+          "contactName": "BuildIt Procurement",
+          "contactPhone": "+372 555 0105",
+          "gateCode": "",
+          "status": "COMPLETED",
+          "notes": "Account settled and site closed."
+        }
+      ],
+      "createdAt": "2026-10-29",
+      "updatedAt": "2026-12-24"
+    },
+    {
+      "id": 2,
+      "code": "CUST-002",
+      "name": "Nordic Civil Works",
+      "status": "ACTIVE",
+      "primaryContact": "Liisa Tamm",
+      "email": "dispatch@nordiccivil.ee",
+      "phone": "+372 555 0390",
+      "billingAddress": "12 Parnu mnt, Tallinn 10148",
+      "taxId": "EE102445912",
+      "paymentTermsDays": 30,
+      "creditLimit": 40000,
+      "ownerUsernames": [],
+      "notes": "Framework agreement for earthmoving and compaction fleet rentals.",
+      "sites": [
+        {
+          "id": 7,
+          "name": "Emajogi Bridge Approach",
+          "referenceCode": "NCW-BRIDGE-08",
+          "address": "Emajogi Riverfront, Sector 2",
+          "contactName": "Liisa Tamm",
+          "contactPhone": "+372 555 0390",
+          "gateCode": "9002",
+          "status": "ACTIVE",
+          "notes": "Night deliveries require 24h prior notice."
+        },
+        {
+          "id": 8,
+          "name": "Muuga Cargo Apron",
+          "referenceCode": "NCW-PORT-14",
+          "address": "Muuga Harbor Road 14",
+          "contactName": "Tonu Saar",
+          "contactPhone": "+372 555 0411",
+          "gateCode": "BAY-4",
+          "status": "PLANNED",
+          "notes": "Site mobilization scheduled next month."
+        }
+      ],
+      "createdAt": "2026-11-13",
+      "updatedAt": "2026-12-20"
+    },
+    {
+      "id": 3,
+      "code": "CUST-003",
+      "name": "Baltic Roadway AS",
+      "status": "ON_HOLD",
+      "primaryContact": "Andres Sepp",
+      "email": "ap@balticroadway.ee",
+      "phone": "+372 555 0522",
+      "billingAddress": "88 Vabaduse pst, Tallinn 11620",
+      "taxId": "EE100834129",
+      "paymentTermsDays": 14,
+      "creditLimit": 10000,
+      "ownerUsernames": [],
+      "notes": "Account temporarily on hold pending updated liability insurance certificate.",
+      "sites": [
+        {
+          "id": 9,
+          "name": "Narva Highway Resurfacing",
+          "referenceCode": "BRW-HIGHWAY-02",
+          "address": "KM 42 Narva Maantee",
+          "contactName": "Andres Sepp",
+          "contactPhone": "+372 555 0522",
+          "gateCode": "",
+          "status": "ON_HOLD",
+          "notes": "Confirm certificate renewal before next dispatch."
+        }
+      ],
+      "createdAt": "2026-11-28",
+      "updatedAt": "2026-12-26"
     }
   ]
 }

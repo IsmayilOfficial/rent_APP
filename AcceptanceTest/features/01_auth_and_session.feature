@@ -12,7 +12,7 @@ Feature: Authentication and Persistent Sessions
     When I sign in with username "clerk1" and password "clerk1"
     Then I should be on the dashboard greeting "Welcome back, Hannah"
     And the sidebar account summary should show "Hannah Lind" and "Rental Clerk"
-    And the sidebar navigation should include "Overview, New Order, Orders, Billing, Schedule, Fleet, Maintenance"
+    And the sidebar navigation should include "Overview, New Order, Orders, Billing, Customers, Schedule, Fleet, Maintenance"
     When I reload the browser page
     Then I should still see the dashboard greeting "Welcome back, Hannah"
     When I click Sign out
@@ -22,7 +22,7 @@ Feature: Authentication and Persistent Sessions
     Given I am signed in as Site Engineer
     Then I should be on the dashboard greeting "Welcome back, Marcus"
     And the sidebar account summary should show "Marcus Berg" and "Site Engineer"
-    And the sidebar navigation should include "Overview, New Order, My Orders, Billing, Schedule, Fleet, Maintenance"
+    And the sidebar navigation should include "Overview, New Order, My Orders, Billing, Customers, Schedule, Fleet, Maintenance"
 
   Scenario: Header quick-switch role toggle switches live permissions and scoped views
     Given I am signed in as Rental Clerk
@@ -30,7 +30,7 @@ Feature: Authentication and Persistent Sessions
     When I switch role preview to "Site Engineer" from the header
     Then I should be on the dashboard greeting "Welcome back, Marcus"
     And the sidebar account summary should show "Marcus Berg" and "Site Engineer"
-    And the sidebar navigation should include "Overview, New Order, My Orders, Billing, Schedule, Fleet, Maintenance"
+    And the sidebar navigation should include "Overview, New Order, My Orders, Billing, Customers, Schedule, Fleet, Maintenance"
     When I reload the browser page
     Then I should still see the dashboard greeting "Welcome back, Marcus"
     When I switch role preview to "Rental Clerk" from the header

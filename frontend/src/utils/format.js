@@ -39,8 +39,26 @@ const STATUS_LABELS = {
   DAMAGE: 'Damage / repair',
   DISCOUNT: 'Credit / discount',
   OTHER: 'Other charge',
-  RESERVED: 'Reserved'
+  RESERVED: 'Reserved',
+  ACTIVE: 'Active',
+  ON_HOLD: 'On hold',
+  INACTIVE: 'Inactive',
+  PLANNED: 'Planned',
+  COMPLETED: 'Completed'
 }
+
+export const CUSTOMER_STATUSES = [
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'ON_HOLD', label: 'On hold' },
+  { value: 'INACTIVE', label: 'Inactive' }
+]
+
+export const SITE_STATUSES = [
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'PLANNED', label: 'Planned' },
+  { value: 'ON_HOLD', label: 'On hold' },
+  { value: 'COMPLETED', label: 'Completed' }
+]
 
 export const INVOICE_LINE_CATEGORIES = [
   { value: 'HIRE', label: 'Equipment hire' },

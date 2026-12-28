@@ -144,6 +144,8 @@ function buildSeedData(hashPassword) {
       remittance: 2,
       extension: 2,
       maintenance: 6,
+      customer: 4,
+      site: 10,
     },
     users: [
       {
@@ -415,6 +417,7 @@ function buildSeedData(hashPassword) {
       },
     ],
     maintenanceLogs: buildDefaultMaintenanceLogs(),
+    customers: require('../services/customerService').buildDefaultCustomers(),
     sessions: [],
   };
 }

@@ -2,6 +2,7 @@ const fs = require('fs');
 const { resolveDataPaths } = require('../config');
 const { buildDefaultMaintenanceLogs, buildSeedData } = require('./seedData');
 const { normalizeInvoiceRecord } = require('../services/billingService');
+const { normalizeCustomerStore } = require('../services/customerService');
 
 class RentItStore {
   constructor(hashPasswordFn, env = process.env) {
@@ -57,6 +58,10 @@ class RentItStore {
                 migrated = true;
               }
             });
+          }
+
+          if (normalizeCustomerStore(parsed)) {
+            migrated = true;
           }
 
           if (migrated) {
